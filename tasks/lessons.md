@@ -1058,4 +1058,12 @@ Rewriting `Config/Info.plist` with `plistlib` or `Localizable.xcstrings` with `j
 **Why:** tester call 2026-11-12: she did not know the screen scrolls; she found the score and "Improve fit once" only when told. The web view also scrolled itself, so a swipe on the page never moved the screen.
 
 ## 2026-11-25: Never disable a Supabase key that a shipped build still uses
-Disabling legacy keys (anon + service_role go together) at 11:58 UTC locked every App Store install of 1.6.1 (40) out: token refresh and sign-in got 401, and the app showed a bare "Unauthorized". Order for any key rotation: ship and get adoption of a build with the new key first, then disable the old one. Check with `/usr/libexec/PlistBuddy -c "Print SUPABASE_ANON_KEY"` on the live build before disabling.
+Disabling legacy keys (anon + service_role go together) at 11:58 UTC locked every App Store install of 1.6.1 (40) out: token refresh and sign-in got 401, and the app showed a bare "Unauthorized".
+
+Planned rotation (no leak), in this order:
+1. Ship a build with the new key. Check the live build with `/usr/libexec/PlistBuddy -c "Print SUPABASE_ANON_KEY"` on its Info.plist.
+2. Count installs still on the old key: Supabase `edge_logs`, requests whose user agent is `ResumeBuilder IOS APP/<build>` for builds older than the new-key build. Disable only when that count is near zero.
+3. Name the cutoff before disabling: the minimum build that must keep working, or the date after which older builds are unsupported.
+4. Recovery: Supabase can re-enable legacy keys if a missed build loses access.
+
+Leaked key in active use: retire it at once, even if shipped builds stop working, then ship the new-key build as an expedited hotfix. Do not use the recovery step: re-enabling legacy keys also re-enables the leaked service_role key.
