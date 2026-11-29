@@ -1062,8 +1062,8 @@ Disabling legacy keys (anon + service_role go together) at 11:58 UTC locked ever
 
 Planned rotation (no leak), in this order:
 1. Ship a build with the new key. Check the live build with `/usr/libexec/PlistBuddy -c "Print SUPABASE_ANON_KEY"` on its Info.plist.
-2. Count installs still on the old key: Supabase `edge_logs`, requests whose user agent is `ResumeBuilder IOS APP/<build>` for builds older than the new-key build. Disable only when that count is near zero.
-3. Name the cutoff before disabling: the minimum build that must keep working, or the date after which older builds are unsupported.
+2. Measure old-build request traffic: Supabase `edge_logs`, requests whose user agent is `ResumeBuilder IOS APP/<build>` for builds older than the new-key build, over a fixed window (for example the last 14 days). This counts requests, not installs: one install can send many, and installs not opened in the window send none. Disable only when old-build traffic is near zero, and assume inactive installs on old builds will break when they next open.
+3. Name the cutoff before disabling: the minimum build that must keep working, or the date after which older builds are unsupported. Inactive installs on older builds are inside that cutoff: they get no access until they update.
 4. Recovery: Supabase can re-enable legacy keys if a missed build loses access.
 
 Leaked key in active use: retire it at once, even if shipped builds stop working, then ship the new-key build as an expedited hotfix. Do not use the recovery step: re-enabling legacy keys also re-enables the leaked service_role key.
