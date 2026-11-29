@@ -1062,19 +1062,13 @@ Disabling legacy keys (anon + service_role go together) at 11:58 UTC locked ever
 
 Planned rotation (no leak), in this order:
 1. Ship a build with the new key. Check the live build with `/usr/libexec/PlistBuddy -c "Print SUPABASE_ANON_KEY"` on its Info.plist.
-<<<<<<< HEAD
 2. Measure old-build request traffic in Supabase `edge_logs` over a fixed window (for example the last 14 full UTC days).
    - First confirm the user-agent format from one real `edge_logs` row sent by an installed build. On 2026-11-25 it was `ResumeBuilder%20IOS%20APP/40 CFNetwork/...`. Filter on what the logs actually show.
    - The window must be fully retained. Supabase keeps API logs 1 day on Free and 7 days on Pro. If the plan does not cover the window, add a log drain first and wait for it to fill. If no source covers the window, do not disable yet.
    - This counts requests, not installs: one install can send many, and installs not opened in the window send none. Disable only when old-build traffic is near zero, and assume inactive installs on old builds will break when they next open.
 3. Move every server-side user of the legacy `service_role` key to a secret key: Edge Functions (`delete_account` reads `SUPABASE_SECRET_KEYS`), the web app's env vars, cron jobs, workers, Database Webhooks, `pg_net` calls, CI and third-party integrations. Also check the repo copy of each Edge Function matches what is deployed.
-4. Name the cutoff before disabling: the minimum build that must keep working, or the date after which older builds are unsupported. Inactive installs on older builds are inside that cutoff: they get no access until they update.
+4. Name the support cutoff date for older builds, and wait until that date before disabling, even if traffic is already near zero. The cutoff covers inactive installs too: if they return after the disable, they must update to regain access.
 5. Disable the legacy keys.
 6. Recovery: Supabase can re-enable legacy keys if a missed build or server caller loses access.
-=======
-2. Measure old-build request traffic over the preceding 14 full UTC days. In Supabase `edge_logs`, count requests whose user agent is `ResumeBuilder IOS APP/<build>` for builds older than the new-key build. Repeated requests from one installation inflate the count, and inactive installations do not appear. For a planned rotation, wait until old-build request traffic is near zero over that window.
-3. Separately name the support cutoff date for older builds and wait until that date before disabling legacy keys. The cutoff covers inactive installations too. If they return after legacy keys are disabled, they must update to regain access.
-4. Recovery: Supabase can re-enable legacy keys if a missed build loses access.
->>>>>>> origin/claude/2026-11-25-hotfix-publishable-key
 
 Leaked key in active use: retire it at once, even if shipped builds stop working, then ship the new-key build as an expedited hotfix. Do not use the recovery step: re-enabling legacy keys also re-enables the leaked service_role key.
