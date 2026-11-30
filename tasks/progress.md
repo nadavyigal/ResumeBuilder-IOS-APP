@@ -1,3 +1,12 @@
+# 2026-11-30: #246 and #247 merged; checklist review fixes
+
+Current Phase: Outage closed. #246 (d258fdd) and #247 (fb83344) merged to main 2026-11-30.
+Active Story: fix 2 CodeRabbit findings on the 1.6.2 store install checklist (step 4 refresh proof, 401 query).
+Next Recommended Story: founder runs the 1.6.2 store install checklist on a phone; confirm JWT signing-key status in the dashboard.
+Blockers: founder yes to push the fix branch and open its PR.
+Last Validation: 2026-11-30 both PRs MERGEABLE CLEAN before merge, GitGuardian and CodeRabbit checks passed; docs-only fix.
+Last Updated: 2026-11-30
+
 # 2026-11-30: 1.6.2 (41) live; hotfix PRs ready to merge
 
 Current Phase: Outage closed. 1.6.2 (41) live on the App Store since 2026-11-26; build 41 refresh returned 200 on 2026-11-26.

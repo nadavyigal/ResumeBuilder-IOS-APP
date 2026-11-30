@@ -1072,3 +1072,6 @@ Planned rotation (no leak), in this order:
 6. Recovery: Supabase can re-enable legacy keys if a missed build or server caller loses access.
 
 Leaked key in active use: retire it at once, even if shipped builds stop working, then ship the new-key build as an expedited hotfix. Do not use the recovery step: re-enabling legacy keys also re-enables the leaked service_role key.
+
+## 2026-11-30: Read the review before merging, even when the check turns green
+PR #247 was merged in the same command that listed CodeRabbit's new review, which had 2 actionable findings (`store-install-checklist.md` step 4 and the 401 query). A green CodeRabbit check means the review finished, not that it found nothing. After the check turns green, read the new review comments first, and merge only in a separate step when there are none or the founder accepts them.
