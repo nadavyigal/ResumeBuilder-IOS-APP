@@ -62,7 +62,7 @@ final class PricingV2CopyTests: XCTestCase {
             "Your Pro plan is restored.",
             "Your purchase is restored.",
             // S4
-            "Check any job, free, as often as you like.",
+            "See how your résumé fits a job.",
             "Your Match Score is an estimate.",
             "Try a sample CV",
             "EXAMPLE",

@@ -635,12 +635,18 @@
         }
       }
     },
-    "Check any job, free, as often as you like." : {
+    "See how your résumé fits a job." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See how your résumé fits a job."
+          }
+        },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "בדקו התאמה לכל משרה, בחינם, כמה שתרצו."
+            "value" : "בדקו את התאמת קורות החיים למשרה."
           }
         }
       }
@@ -651,6 +657,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ציון ההתאמה הוא הערכה."
+          }
+        }
+      }
+    },
+    "Tools" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tools"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כלים"
+          }
+        }
+      }
+    },
+    "Tools tab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tools tab"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לשונית כלים"
           }
         }
       }
@@ -7891,6 +7929,22 @@
         }
       }
     },
+    "Résumé tab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résumé tab"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לשונית קורות חיים"
+          }
+        }
+      }
+    },
     "Resume Builder" : {
       "localizations" : {
         "he" : {
@@ -8323,6 +8377,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "התפקיד לא זוהה. תוכל לערוך אותו, או שהחבילה תשתמש ב\"תפקיד יעד\"."
+          }
+        }
+      }
+    },
+    "Rewrites your résumé for one job, with clear headings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rewrites your résumé for one job, with clear headings."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שכתוב קורות החיים למשרה אחת, עם כותרות ברורות."
           }
         }
       }

@@ -1055,7 +1055,7 @@ struct OptimizedResumeView: View {
                 }
                 .disabled(viewModel.optimizationIdentifier == nil)
 
-                improveButton(title: "Expert", icon: "rectangle.stack.badge.person.crop") {
+                improveButton(title: ResumlyTab.expert.label, icon: "rectangle.stack.badge.person.crop") {
                     onSwitchTab(.expert)
                 }
                 .disabled(viewModel.optimizationIdentifier == nil)
@@ -1063,7 +1063,7 @@ struct OptimizedResumeView: View {
         }
     }
 
-    private func improveButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
+    private func improveButton(title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(.appCaption.weight(.semibold))

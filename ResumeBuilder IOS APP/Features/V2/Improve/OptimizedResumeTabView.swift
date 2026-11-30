@@ -57,7 +57,7 @@ struct OptimizedResumeTabView: View {
 
     private var noOptimizationView: some View {
         LockedTabTeaser(
-            title: "Optimized",
+            title: ResumlyTab.optimized.label,
             headline: "Here's what you'll unlock.",
             subtitle: "An estimated Match Score, the skills the job asks for that your résumé doesn't show yet, and line-by-line edits for one job.",
             checklist: [

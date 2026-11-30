@@ -1,3 +1,10 @@
+# 2026-11-30 Resumely W2-D
+
+- W2-D is ready for draft review on `claude/ux-wave2d`, based on `origin/main` at `fb83344`. Wave 1 #248, paywall #249, and hotfixes #246 and #247 are merged.
+- Home uses a shorter English and Hebrew introduction and a 20-point standard heading. On iPhone 17 and iPhone SE at accessibility sizes, the introduction and both actions fit in the first viewport with smaller type that still scales. The large Get Started badge is omitted there. Résumé and Tools are localized in the tab bar and their destinations.
+- Debug build and full unit suite passed on iPhone 17, iOS 26.5. 758 passed, 11 skipped, zero failures. iPhone SE Home passed English and Hebrew at default and largest accessibility text size, with both actions above the tab bar and the Hebrew controls and tab labels unclipped. Device captures are in `~/ux-audit/resumely/wave2d-shots/` and `~/ux-audit/resumely/wave2d-iphone17-shots/`.
+- W2-D is in draft PR #251 and awaits merge approval. W2-C is the next separate implementation. W2-B waits for L4 to confirm the live free allowance and balance behavior. Repeat-download copy waits for L5. Refresh App Store screenshots after W2-D merges.
+
 # 2026-11-30: 1.6.2 (41) live; hotfix PRs ready to merge
 
 Current Phase: Outage closed. 1.6.2 (41) live on the App Store since 2026-11-26; build 41 refresh returned 200 on 2026-11-26.
