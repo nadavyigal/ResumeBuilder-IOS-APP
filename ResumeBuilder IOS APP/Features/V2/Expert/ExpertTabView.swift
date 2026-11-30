@@ -63,7 +63,7 @@ struct ExpertTabView: View {
 
     private var noOptimizationView: some View {
         LockedTabTeaser(
-            title: "Expert",
+            title: ResumlyTab.expert.label,
             headline: "The full submit package, done for you.",
             subtitle: "A tailored cover letter, likely recruiter questions, and an export-ready package for every application.",
             checklist: [

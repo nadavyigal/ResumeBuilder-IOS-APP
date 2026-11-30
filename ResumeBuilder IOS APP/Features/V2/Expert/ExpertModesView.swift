@@ -41,7 +41,7 @@ struct ExpertModesView: View {
             }
         }
         .screenBackground(showRadialGlow: false)
-        .navigationTitle("Expert Analysis")
+        .navigationTitle(Text(ResumlyTab.expert.label))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: vm.applicationId) {
             await vm.loadSavedReports(token: token)
