@@ -201,7 +201,7 @@ struct HomeTabView: View {
     }
 
     private var usesCompactStart: Bool {
-        !hasSelectedResume && hasShortViewport
+        !hasSelectedResume && (hasShortViewport || dynamicTypeSize.isAccessibilitySize)
     }
 
     private var usesCompactAccessibilityStart: Bool {
@@ -842,12 +842,6 @@ struct HomeTabView: View {
             matchIntroduction
             uploadHero
             headerControls
-            progressPath
-            otherStarts
-            returningResume
-        } else if dynamicTypeSize.isAccessibilitySize && !hasSelectedResume {
-            uploadHero
-            pageHeader
             progressPath
             otherStarts
             returningResume

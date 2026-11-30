@@ -6,7 +6,7 @@ The simulator build redirected API and authentication to loopback and disabled a
 
 The Home copy and type-size follow-up removed the free-use promise in English and Hebrew. The standard heading is 20 points. The short-screen accessibility layout gives the fit explanation and both actions room to fit before the tab bar, with scaled type and no decorative badge.
 
-Stopped at the push and draft PR approval gate. L4 and L5 remain founder-run checks. W2-C has a separate gate.
+Extended the first-screen accessibility layout to iPhone 17. Verified both Home actions and right-to-left order at the largest text size on both devices in English and Hebrew. The full iPhone 17 suite returned 758 passed, 11 skipped, and zero failures. W2-D is in draft PR #251. L4 and L5 remain founder-run checks. W2-C has a separate gate.
 
 ## 2026-11-10: GoTrue parsing and source reconciliation (#227)
 

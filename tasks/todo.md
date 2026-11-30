@@ -5,6 +5,7 @@
 - [x] Debug build and full unit suite on iPhone 17. Check the first viewport, both actions, tab destinations, and RTL on iPhone SE in English and Hebrew, including the largest accessibility size.
 - [x] Record evidence in `tasks/progress.md` and `tasks/session-log.md`.
 - [x] Apply the Home copy and type size feedback in both languages. Recheck iPhone SE at default and the largest accessibility size.
+- [x] Extend the accessible Home start layout to iPhone 17 and verify both actions at the largest text size in English and Hebrew.
 - [ ] Push locally verified W2-D and open one draft PR after approval.
 - [ ] Run L4 and L5 on the live test account before deciding W2-B and repeat-download copy. W2-C waits for its own approval.
 
