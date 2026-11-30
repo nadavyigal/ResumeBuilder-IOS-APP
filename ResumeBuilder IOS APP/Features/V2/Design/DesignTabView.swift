@@ -1,19 +1,22 @@
 import SwiftUI
 
-/// Tab-level wrapper for Design — locked until an optimization exists.
+/// Browsing is available before optimizing. Applying a design uses the latest result.
 struct DesignTabView: View {
     @Environment(AppState.self) private var appState
     @Bindable var viewModel: DesignViewModel
     var isActive = true
     var onSwitchTab: (ResumlyTab) -> Void
     var onPreview: (() -> Void)? = nil
+    var onChooseTemplate: (GalleryTemplate) -> Void = { _ in }
 
     var body: some View {
         Group {
             if appState.latestOptimizationId != nil {
                 RedesignResumeView(viewModel: viewModel, isActive: isActive, onPreview: onPreview)
-            } else {
+            } else if appState.optimizationRecoveryState == .loading || appState.optimizationRecoveryState == .failed {
                 lockedView
+            } else {
+                GuestDesignGallery(onChoose: onChooseTemplate)
             }
         }
     }

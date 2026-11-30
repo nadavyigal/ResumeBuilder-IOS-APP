@@ -6,6 +6,14 @@
 
 Next is W2-D. W2-B waits on L4, then W2-C.
 
+# 2026-11-30 Resumely W2-C, Design gallery before Optimize
+
+- [x] Add the bundled catalog and sample preview in `Features/V2/Design/GuestDesignGallery.swift`. Match the four templates recorded in the backend baseline by slug and category.
+- [x] Wire the guest gallery and Home handoff in `DesignTabView.swift` and `MainTabViewV2.swift`. Preselect the requested template in `DesignViewModel.swift` when the new résumé is ready.
+- [x] Add English and Hebrew copy in `Localizable.xcstrings`. Verify selection in `LiveEndpointStabilizationTests.swift`, run the full suite, and check the guest gallery and handoff offline.
+- [x] Record evidence in `tasks/progress.md` and `tasks/session-log.md`.
+- [ ] Push W2-C and open a separate draft PR after approval.
+
 # 2026-11-27: W1 quick wins
 
 - [x] Use PlanSummary in the Me header so active Pro subscribers see subscription status even with zero pack credits.
