@@ -4,6 +4,8 @@ Used the `ios-ux-wave2d` worktree for `claude/ux-wave2d`. Updated Home, the tab 
 
 The simulator build redirected API and authentication to loopback and disabled analytics. Verified the iPhone 17 Debug build and full suite, the iPhone SE file picker and sample flow in English and Hebrew, and the first viewport with all five tab labels at default and largest accessibility text size. The largest-text fix places file requirements after the two actions and retains those requirements in the upload accessibility label.
 
+The Home copy and type-size follow-up removed the free-use promise in English and Hebrew. The standard heading is 20 points. The short-screen accessibility layout gives the fit explanation and both actions room to fit before the tab bar, with scaled type and no decorative badge.
+
 Stopped at the push and draft PR approval gate. L4 and L5 remain founder-run checks. W2-C has a separate gate.
 
 ## 2026-11-10: GoTrue parsing and source reconciliation (#227)

@@ -635,12 +635,18 @@
         }
       }
     },
-    "Check any job, free, as often as you like." : {
+    "See how your résumé fits a job." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See how your résumé fits a job."
+          }
+        },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "בדקו התאמה לכל משרה, בחינם, כמה שתרצו."
+            "value" : "בדקו את התאמת קורות החיים למשרה."
           }
         }
       }

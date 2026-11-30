@@ -7,6 +7,7 @@ struct HomeTabView: View {
     @Environment(LocalizationManager.self) private var localization
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var scaledCompactTextSize: CGFloat = 10
     @Bindable var viewModel: TailorViewModel
     var onSwitchTab: (ResumlyTab) -> Void = { _ in }
     var onShowOptimizedPreview: (String) -> Void = { _ in }
@@ -206,6 +207,8 @@ struct HomeTabView: View {
     private var usesCompactAccessibilityStart: Bool {
         usesCompactStart && dynamicTypeSize.isAccessibilitySize
     }
+
+    private var compactTextSize: CGFloat { max(17, scaledCompactTextSize) }
 
     var body: some View {
         NavigationStack {
@@ -835,7 +838,14 @@ struct HomeTabView: View {
 
     @ViewBuilder
     private var startContent: some View {
-        if dynamicTypeSize.isAccessibilitySize && !hasSelectedResume {
+        if usesCompactAccessibilityStart {
+            matchIntroduction
+            uploadHero
+            headerControls
+            progressPath
+            otherStarts
+            returningResume
+        } else if dynamicTypeSize.isAccessibilitySize && !hasSelectedResume {
             uploadHero
             pageHeader
             progressPath
@@ -862,31 +872,47 @@ struct HomeTabView: View {
 
     private var pageHeader: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    getStartedBadge
-                    Spacer()
-                    languageSwitcher
+            headerControls
+            matchIntroduction
+        }
+    }
+
+    @ViewBuilder
+    private var headerControls: some View {
+        if usesCompactAccessibilityStart {
+            languageSwitcher
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        getStartedBadge
+                        Spacer()
+                        languageSwitcher
+                    }
+
+                    VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                        getStartedBadge
+                        languageSwitcher
+                    }
                 }
 
-                VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                    getStartedBadge
-                    languageSwitcher
-                }
+                stepLabel
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppColors.textTertiary)
             }
+        }
+    }
 
-            stepLabel
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppColors.textTertiary)
-
-            // The free, unlimited check leads (pricing v2, A3).
-            Text("Check any job, free, as often as you like.")
-                .font(.system(size: 34, weight: .black, design: .rounded))
+    private var matchIntroduction: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("See how your résumé fits a job.")
+                .font(.system(size: usesCompactAccessibilityStart ? compactTextSize : 20, weight: .bold, design: .rounded))
+                .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(AppColors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Text("Your Match Score is an estimate.")
-                .font(.subheadline)
+                .font(usesCompactAccessibilityStart ? .system(size: compactTextSize) : .subheadline)
                 .foregroundStyle(AppColors.textSecondary)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1083,7 +1109,7 @@ struct HomeTabView: View {
 
             if usesCompactAccessibilityStart {
                 Text(UploadCardCopy.subtitle)
-                    .font(.subheadline.weight(.medium))
+                    .font(.system(size: compactTextSize, weight: .medium))
                     .foregroundStyle(AppColors.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1118,7 +1144,7 @@ struct HomeTabView: View {
 
             VStack(spacing: 5) {
                 Text(viewModel.selectedResumeName?.isEmpty == false ? "Résumé selected" : "Upload your résumé")
-                    .font(.title3.weight(.black))
+                    .font(usesCompactAccessibilityStart ? .system(size: compactTextSize, weight: .bold) : .title3.weight(.black))
                     .foregroundStyle(AppColors.textPrimary)
 
                 if !usesCompactAccessibilityStart {
@@ -1140,10 +1166,11 @@ struct HomeTabView: View {
             HStack(spacing: AppSpacing.sm) {
                 Image(systemName: "folder.fill")
                 Text(viewModel.selectedResumeName?.isEmpty == false ? "Choose a different file" : "Choose a file")
-                    .fontWeight(.bold)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .font(usesCompactAccessibilityStart ? .system(size: compactTextSize) : .body)
+            .fontWeight(.bold)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
             .frame(minHeight: 52)
@@ -1188,7 +1215,7 @@ struct HomeTabView: View {
     private var sampleCVButton: some View {
         Button { showSampleCV = true } label: {
             Label(SampleCVCopy.start, systemImage: "sparkles")
-                .font(.subheadline.weight(.bold))
+                .font(usesCompactAccessibilityStart ? .system(size: compactTextSize, weight: .bold) : .subheadline.weight(.bold))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(usesCompactStart ? AppColors.accentSky : AppColors.textPrimary)
