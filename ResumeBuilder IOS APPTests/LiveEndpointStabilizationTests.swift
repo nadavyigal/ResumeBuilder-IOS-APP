@@ -187,6 +187,29 @@ final class LiveEndpointStabilizationTests: XCTestCase {
         XCTAssertEqual(service.currentAssignmentCalls, 1)
     }
 
+    func testFirstDesignLoadPrefersTheGuestChoiceOverTheDefaultAssignment() async {
+        let choice = DesignTemplate(
+            id: "requested-live-id",
+            slug: "card-ssr",
+            name: "Card Modern",
+            description: "",
+            category: "modern",
+            isPremium: false,
+            thumbnailURL: nil,
+            atsScore: nil
+        )
+        let service = SpyResumeDesignService()
+        service.additionalTemplate = choice
+        let vm = DesignViewModel(optimizationId: "first-result", preferredTemplate: .card, designService: service)
+
+        await vm.loadTemplates(token: "token")
+
+        XCTAssertEqual(vm.activeCategory, "modern")
+        XCTAssertEqual(vm.selectedTemplateId, choice.id)
+        XCTAssertEqual(service.currentAssignmentCalls, 1)
+        XCTAssertEqual(service.applyCalls, 0)
+    }
+
     private static func writeTextPDF(_ text: String, to url: URL) throws {
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792))
         try renderer.writePDF(to: url) { context in
@@ -232,9 +255,10 @@ private final class SpyResumeLibraryService: ResumeLibraryServiceProtocol, @unch
 private final class SpyResumeDesignService: ResumeDesignServiceProtocol, @unchecked Sendable {
     var applyCalls = 0
     var currentAssignmentCalls = 0
+    var additionalTemplate: DesignTemplate?
 
     func templates(category: String, token: String) async throws -> [DesignTemplate] {
-        [
+        let defaults = [
             DesignTemplate(
                 id: "\(category)-template",
                 slug: "\(category)-template",
@@ -246,6 +270,8 @@ private final class SpyResumeDesignService: ResumeDesignServiceProtocol, @unchec
                 atsScore: 90
             ),
         ]
+        guard let additionalTemplate, additionalTemplate.category == category else { return defaults }
+        return defaults + [additionalTemplate]
     }
 
     func currentAssignment(optimizationId: String, token: String) async throws -> DesignAssignmentDTO? {

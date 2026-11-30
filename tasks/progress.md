@@ -22,6 +22,12 @@ Debug and unsigned Release builds passed on iPhone 17 (iOS 26.5). The full unit 
 
 Next is W2-D. W2-B waits on L4, then W2-C. Repeat-download copy waits on L5.
 
+# 2026-11-30 Resumely W2-C
+
+- Guests can browse four bundled Design layouts and open a sample résumé without signing in. Choosing a layout returns to Home with instructions. The next optimization preselects that layout by slug if it is still in the catalog.
+- Debug and the full iPhone 17 suite passed with 759 passed, 11 skipped and zero failures. Verified offline guest gallery, sample preview and Home handoff on iPhone SE in English and Hebrew. A stubbed design service confirmed that the guest choice wins on the first load and stays unapplied until the user applies it.
+- Branch `claude/ux-wave2c` is ready for a separate draft after push approval. W2-B still needs live L4/L5 results. Wave 3 follows its own stories.
+
 # 2026-11-28: Resumely UX Wave 1
 
 Current Phase: First-session UX improvements.

@@ -20,6 +20,7 @@ final class DesignViewModel {
 
     private(set) var optimizationId: String?
     private let designService: any ResumeDesignServiceProtocol
+    private var preferredTemplate: GalleryTemplate?
     private let apiClient = RuntimeServices.sharedAPIClient
     private var templatesByCategory: [String: [DesignTemplate]] = [:]
     private var loadingCategories: Set<String> = []
@@ -30,10 +31,15 @@ final class DesignViewModel {
 
     init(
         optimizationId: String?,
+        preferredTemplate: GalleryTemplate? = nil,
         designService: any ResumeDesignServiceProtocol = RuntimeServices.resumeDesignService()
     ) {
         self.optimizationId = optimizationId
+        self.preferredTemplate = preferredTemplate
         self.designService = designService
+        if let preferredTemplate {
+            activeCategory = preferredTemplate.category
+        }
     }
 
     var selectedTemplate: DesignTemplate? {
@@ -62,14 +68,15 @@ final class DesignViewModel {
         guard let token else { return }
         if !didLoadInitialAssignment, let optId = optimizationId {
             didLoadInitialAssignment = true
-            await loadCurrentAssignment(optimizationId: optId, token: token, shouldSyncCategory: true)
+            await loadCurrentAssignment(
+                optimizationId: optId,
+                token: token,
+                shouldSyncCategory: preferredTemplate == nil
+            )
         }
         let category = activeCategory
-        if let cached = templatesByCategory[category] {
-            templates = cached
-            if selectedTemplateId == nil || selectedTemplate?.category != category {
-                selectedTemplateId = cached.first?.id
-            }
+        if preferredTemplate == nil, let cached = templatesByCategory[category] {
+            showTemplates(cached, in: category)
             return
         }
         guard !loadingCategories.contains(category) else { return }
@@ -85,14 +92,25 @@ final class DesignViewModel {
             let loadedTemplates = try await designService.templates(category: category, token: token)
             templatesByCategory[category] = loadedTemplates
             guard activeCategory == category else { return }
-            templates = loadedTemplates
-            if selectedTemplateId == nil || selectedTemplate?.category != category {
-                selectedTemplateId = loadedTemplates.first?.id
-            }
+            showTemplates(loadedTemplates, in: category)
         } catch {
             if activeCategory == category {
                 errorMessage = userFacingMessage(for: error)
             }
+        }
+    }
+
+    private func showTemplates(_ available: [DesignTemplate], in category: String) {
+        templates = available
+        if let preferredTemplate, preferredTemplate.category == category {
+            self.preferredTemplate = nil
+            if let matching = available.first(where: { $0.slug == preferredTemplate.rawValue }) {
+                selectedTemplateId = matching.id
+                return
+            }
+        }
+        if selectedTemplate?.category != category {
+            selectedTemplateId = available.first?.id
         }
     }
 
@@ -141,6 +159,7 @@ final class DesignViewModel {
 
     func selectCategory(_ category: String) {
         guard activeCategory != category else { return }
+        preferredTemplate = nil
         activeCategory = category
         if let cached = templatesByCategory[category] {
             templates = cached

@@ -14,6 +14,12 @@ After the separate #226 ordering fix passed its suite and was pushed, merged its
 
 Exposed the existing pure GoTrue parser to tests without changing its baseline behavior; three modeled provider errors then failed. Replaced the homogeneous dictionary decoder with heterogeneous JSON plus nonempty string fallbacks. Five new tests cover numeric reauthentication, reset-email rate limiting, ordinary message keys, mixed/null/empty fields and malformed/non-JSON responses. Independent review approved; combined full-suite evidence and hosted review are recorded in the current precheck. No live password/reset operation, new UI copy, version bump, upload or release. Store-version check confirmed live1.6.0; all7 measurement-contract tests pass. Taste: useful readable errors; existing provider wording/voice; no added filler; scope limited to parsing and required source reconciliation. No new dependency or skill changes.
 
+## 2026-11-30 Resumely W2-C local verification
+
+Added the guest gallery and sample preview in `GuestDesignGallery.swift`. Wired the gallery and Home handoff in `DesignTabView.swift` and `MainTabViewV2.swift`. The Design view model resolves the selected slug against the authenticated catalog after the first optimization. Added English and Hebrew catalog entries and a regression in `LiveEndpointStabilizationTests.swift`.
+
+The bundled layouts avoid the token requirement while guests browse. The Debug build and full iPhone 17 suite passed. The iPhone SE smoke used local test endpoints and verified the gallery, preview and Home handoff in both languages. Captures are in `~/ux-audit/resumely/wave2c-shots/`. W2-C is local for the separate push and draft PR gate.
+
 ## 2026-11-10: PR #227 suspended-refresh security repair
 
 Executed the first task in the founder-approved progress plan. Used existing clean `claude/ios-password-reset` checkout at `/Users/nadavyigal/Developer/resumebuilder-worktrees/ios-password-reset`; fetched and matched remote head b9a4c43 before editing. Root cause: AppState installed a late refresh unconditionally, and AuthService persisted it before the caller could validate ownership. Explicit session assignments now invalidate a generation and cancel old work; validated credential rotation keeps that generation stable. Both refresh entry points share the guarded path, stale failures cannot sign out a replacement account, and old cleanup cannot clear the replacement refresh task.

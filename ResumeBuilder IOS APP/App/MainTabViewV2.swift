@@ -8,6 +8,8 @@ struct MainTabViewV2: View {
     // Stable VM instances — created once, survive tab switches.
     @State private var tailorViewModel = TailorViewModel()
     @State private var designViewModel = DesignViewModel(optimizationId: nil)
+    @State private var pendingDesignTemplate: GalleryTemplate?
+    @State private var showDesignNotice = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -18,6 +20,11 @@ struct MainTabViewV2: View {
                     onSwitchTab: switchTab,
                     onShowOptimizedPreview: showOptimizedPreview
                 )
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if showDesignNotice {
+                            designNotice
+                        }
+                    }
                     .opacity(selectedTab == .tailor ? 1 : 0)
                     .allowsHitTesting(selectedTab == .tailor)
 
@@ -29,7 +36,12 @@ struct MainTabViewV2: View {
                     viewModel: designViewModel,
                     isActive: selectedTab == .design,
                     onSwitchTab: switchTab,
-                    onPreview: { selectedTab = .optimized }
+                    onPreview: { selectedTab = .optimized },
+                    onChooseTemplate: { template in
+                        pendingDesignTemplate = template
+                        showDesignNotice = true
+                        switchTab(.tailor)
+                    }
                 )
                 .opacity(selectedTab == .design ? 1 : 0)
                 .allowsHitTesting(selectedTab == .design)
@@ -78,6 +90,10 @@ struct MainTabViewV2: View {
         // so that case keeps the upload).
         .onChange(of: appState.session?.userId) { oldId, newId in
             if oldId != newId { tailorViewModel.resetUploadCache() }
+            if oldId != nil && newId == nil {
+                pendingDesignTemplate = nil
+                showDesignNotice = false
+            }
         }
         .onAppear {
             #if DEBUG
@@ -109,7 +125,34 @@ struct MainTabViewV2: View {
 
     private func syncDesignViewModel(to optimizationId: String?) {
         guard designViewModel.optimizationId != optimizationId else { return }
-        designViewModel = DesignViewModel(optimizationId: optimizationId)
+        designViewModel = DesignViewModel(optimizationId: optimizationId, preferredTemplate: pendingDesignTemplate)
+        if optimizationId != nil {
+            pendingDesignTemplate = nil
+            showDesignNotice = false
+        }
+    }
+
+    private var designNotice: some View {
+        HStack(spacing: AppSpacing.sm) {
+            Text("Check your résumé against a job first, then apply this template.")
+                .font(.subheadline)
+                .foregroundStyle(AppColors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button {
+                showDesignNotice = false
+            } label: {
+                Image(systemName: "xmark")
+                    .frame(width: 44, height: 44)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+            .accessibilityLabel("Close")
+        }
+        .padding(.leading, AppSpacing.md)
+        .padding(.trailing, AppSpacing.xs)
+        .glassCard(cornerRadius: AppRadii.md)
+        .padding(.horizontal, Theme.pagePadding)
+        .padding(.vertical, AppSpacing.xs)
     }
 
     private var optimizationRecoveredBanner: some View {
