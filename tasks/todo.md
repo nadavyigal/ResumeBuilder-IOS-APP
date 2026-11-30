@@ -1,3 +1,12 @@
+# 2026-11-30 Resumely W2-D, tab names and small-screen Home
+
+- [x] Update the tab bar, locked tab headings, Tools heading and shortcut, and rewrite description in `ResumlyTabBar.swift`, `OptimizedResumeTabView.swift`, `OptimizedResumeView.swift`, `ExpertTabView.swift`, `ExpertModesView.swift`, and `ExpertModesViewModel.swift`. Update English and Hebrew in `Localizable.xcstrings`. Update the rewrite copy assertion in `CopyClaimsTests.swift`.
+- [x] In `HomeTabView.swift`, keep upload and the sample together on short screens, including at accessibility sizes. Retain both actions and the existing selected-résumé path.
+- [x] Debug build and full unit suite on iPhone 17. Check the first viewport, both actions, tab destinations, and RTL on iPhone SE in English and Hebrew, including the largest accessibility size.
+- [x] Record evidence in `tasks/progress.md` and `tasks/session-log.md`.
+- [ ] Push locally verified W2-D and open one draft PR after approval.
+- [ ] Run L4 and L5 on the live test account before deciding W2-B and repeat-download copy. W2-C waits for its own approval.
+
 # 2026-11-28: W2-A paywall context and choice
 
 - [x] Update ExportPaywallSheet.swift and Localizable.xcstrings with the EN/HE context and selection-dependent button.

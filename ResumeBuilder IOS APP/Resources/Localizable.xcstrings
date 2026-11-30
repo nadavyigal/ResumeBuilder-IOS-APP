@@ -655,6 +655,38 @@
         }
       }
     },
+    "Tools" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tools"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כלים"
+          }
+        }
+      }
+    },
+    "Tools tab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tools tab"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לשונית כלים"
+          }
+        }
+      }
+    },
     "Try a sample CV" : {
       "localizations" : {
         "he" : {
@@ -7891,6 +7923,22 @@
         }
       }
     },
+    "Résumé tab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résumé tab"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לשונית קורות חיים"
+          }
+        }
+      }
+    },
     "Resume Builder" : {
       "localizations" : {
         "he" : {
@@ -8323,6 +8371,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "התפקיד לא זוהה. תוכל לערוך אותו, או שהחבילה תשתמש ב\"תפקיד יעד\"."
+          }
+        }
+      }
+    },
+    "Rewrites your résumé for one job, with clear headings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rewrites your résumé for one job, with clear headings."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שכתוב קורות החיים למשרה אחת, עם כותרות ברורות."
           }
         }
       }

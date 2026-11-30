@@ -68,7 +68,9 @@ final class CopyClaimsTests: XCTestCase {
         }
         XCTAssertEqual(ExpertWorkflowType.atsOptimizationReport.displayTitle,
                        "Match Deep Report")
-        XCTAssertTrue(ExpertWorkflowType.fullResumeRewrite.cardDescription.contains("ATS-friendly"))
+        let rewrite = ExpertWorkflowType.fullResumeRewrite
+        XCTAssertEqual(rewrite.cardDescription, "Rewrites your résumé for one job, with clear headings.")
+        XCTAssertEqual(rewrite.purposeText, rewrite.cardDescription)
     }
 
     // MARK: - Share copy (Story 2)

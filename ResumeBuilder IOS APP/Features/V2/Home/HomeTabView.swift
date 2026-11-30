@@ -22,6 +22,7 @@ struct HomeTabView: View {
     @State private var libraryViewModel = ResumeLibraryViewModel()
     @State private var isImporterFlowActive = false
     @State private var appeared = false
+    @State private var hasShortViewport = false
     @State private var didTrackUploadCTASeen = false
     @State private var didTrackJobInputSeen = false
     @State private var didTrackJobAdded = false
@@ -198,6 +199,14 @@ struct HomeTabView: View {
         case description
     }
 
+    private var usesCompactStart: Bool {
+        !hasSelectedResume && hasShortViewport
+    }
+
+    private var usesCompactAccessibilityStart: Bool {
+        usesCompactStart && dynamicTypeSize.isAccessibilitySize
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -214,22 +223,7 @@ struct HomeTabView: View {
                 ScrollViewReader { scrollProxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
-                            if dynamicTypeSize.isAccessibilitySize && !hasSelectedResume {
-                                uploadHero
-                                pageHeader
-                                progressPath
-                                otherStarts
-                                returningResume
-                            } else {
-                                pageHeader
-                                progressPath
-                                    .opacity(appeared ? 1 : 0)
-                                returningResume
-                                uploadHero
-                                if !hasSelectedResume {
-                                    otherStarts
-                                }
-                            }
+                            startContent
 
                             if viewModel.selectedResumeName?.isEmpty != false,
                                appState.isAuthenticated,
@@ -266,6 +260,12 @@ struct HomeTabView: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 8)
                         .padding(.bottom, 24)
+                    }
+                    .onGeometryChange(for: Bool.self) { geometry in
+                        // Portrait SE still uses the regular vertical size class.
+                        geometry.size.height < 680
+                    } action: { isShort in
+                        hasShortViewport = isShort
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -833,6 +833,33 @@ struct HomeTabView: View {
 
     // MARK: - Header & activation
 
+    @ViewBuilder
+    private var startContent: some View {
+        if dynamicTypeSize.isAccessibilitySize && !hasSelectedResume {
+            uploadHero
+            pageHeader
+            progressPath
+            otherStarts
+            returningResume
+        } else if usesCompactStart {
+            pageHeader
+            returningResume
+            uploadHero
+            progressPath
+                .opacity(appeared ? 1 : 0)
+            otherStarts
+        } else {
+            pageHeader
+            progressPath
+                .opacity(appeared ? 1 : 0)
+            returningResume
+            uploadHero
+            if !hasSelectedResume {
+                otherStarts
+            }
+        }
+    }
+
     private var pageHeader: some View {
         VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .horizontal) {
@@ -1035,112 +1062,153 @@ struct HomeTabView: View {
     }
 
     private var uploadHero: some View {
-        Button(action: openUploadPicker) {
-            VStack(spacing: 0) {
-                VStack(spacing: AppSpacing.md) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(AppGradients.primary)
-                            .frame(width: 58, height: 58)
-                            .shadow(color: AppColors.accentSky.opacity(reduceMotion ? 0.32 : 0.55), radius: reduceMotion ? 14 : 22, y: 8)
-
-                        Image(systemName: viewModel.selectedResumeName?.isEmpty == false ? "checkmark" : "square.and.arrow.up")
-                            .font(.system(size: 25, weight: .bold))
-                            .foregroundStyle(.white)
+        VStack(spacing: 0) {
+            Button(action: openUploadPicker) {
+                VStack(spacing: 0) {
+                    uploadPanel
+                    if !usesCompactStart {
+                        uploadLocations
                     }
-
-                    VStack(spacing: 5) {
-                        Text(viewModel.selectedResumeName?.isEmpty == false ? "Résumé selected" : "Upload your résumé")
-                            .font(.title3.weight(.black))
-                            .foregroundStyle(AppColors.textPrimary)
-
-                        Group {
-                            if let name = viewModel.selectedResumeName, !name.isEmpty {
-                                Text(name)
-                            } else {
-                                Text(UploadCardCopy.subtitle)
-                            }
-                        }
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(viewModel.selectedResumeName?.isEmpty == false ? AppColors.accentSky : AppColors.textSecondary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
-                    }
-
-                    HStack(spacing: AppSpacing.sm) {
-                        Image(systemName: "folder.fill")
-                        Text(viewModel.selectedResumeName?.isEmpty == false ? "Choose a different file" : "Choose a file")
-                            .fontWeight(.bold)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .frame(minHeight: 52)
-                    .foregroundStyle(.white)
-                    .background(AppGradients.cta, in: RoundedRectangle(cornerRadius: Theme.radiusButton, style: .continuous))
                 }
-                .padding(18)
-                .frame(maxWidth: .infinity)
-                .background(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .fill(
-                            RadialGradient(
-                                colors: [AppColors.accentSky.opacity(0.12), .clear],
-                                center: .top,
-                                startRadius: 0,
-                                endRadius: 220
-                            )
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [7, 5]))
-                        .foregroundStyle(AppColors.accentSky.opacity(0.42))
-                )
-
-                HStack(spacing: AppSpacing.sm) {
-                    Image(systemName: "folder")
-                    Text("Files")
-                    Text("·").foregroundStyle(Color.white.opacity(0.25))
-                    Text("iCloud Drive")
-                    Text("·").foregroundStyle(Color.white.opacity(0.25))
-                    Text("Downloads")
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppColors.accentSky)
-                .padding(.vertical, 12)
-                .accessibilityHidden(true)
-            }
-            .padding(7)
-            .background(AppColors.glassTint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(AppColors.glassStroke, lineWidth: 1)
-            )
-            .shadow(color: AppColors.accentSky.opacity(0.22), radius: 28, y: 12)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(
-            viewModel.selectedResumeName?.isEmpty == false
-                ? UploadCardCopy.selectedAccessibilityLabel
-                : UploadCardCopy.uploadAccessibilityLabel
-        )
-        .onAppear(perform: trackUploadCTASeenIfNeeded)
-    }
-
-    /// The other ways in, under Upload (pricing v2, S4): a sample CV with a
-    /// made-up score, and how to get a PDF from LinkedIn. Upload itself is
-    /// unchanged and stays file-only.
-    private var otherStarts: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            Button { showSampleCV = true } label: {
-                Label(SampleCVCopy.start, systemImage: "sparkles")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(AppColors.textPrimary)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .glassCard(cornerRadius: AppRadii.md)
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("home.sampleCV")
+            .accessibilityLabel(
+                hasSelectedResume ? UploadCardCopy.selectedAccessibilityLabel : UploadCardCopy.uploadAccessibilityLabel
+            )
+            .onAppear(perform: trackUploadCTASeenIfNeeded)
+
+            if usesCompactStart {
+                sampleCVButton
+            }
+
+            if usesCompactAccessibilityStart {
+                Text(UploadCardCopy.subtitle)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(AppColors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, AppSpacing.sm)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(7)
+        .background(AppColors.glassTint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(AppColors.glassStroke, lineWidth: 1)
+        )
+        .shadow(color: AppColors.accentSky.opacity(0.22), radius: 28, y: 12)
+    }
+
+    private var uploadPanel: some View {
+        VStack(spacing: AppSpacing.md) {
+            if !usesCompactAccessibilityStart {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(AppGradients.primary)
+                        .frame(width: 58, height: 58)
+                        .shadow(color: AppColors.accentSky.opacity(reduceMotion ? 0.32 : 0.55), radius: reduceMotion ? 14 : 22, y: 8)
+
+                    Image(systemName: viewModel.selectedResumeName?.isEmpty == false ? "checkmark" : "square.and.arrow.up")
+                        .font(.system(size: 25, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            }
+
+            VStack(spacing: 5) {
+                Text(viewModel.selectedResumeName?.isEmpty == false ? "Résumé selected" : "Upload your résumé")
+                    .font(.title3.weight(.black))
+                    .foregroundStyle(AppColors.textPrimary)
+
+                if !usesCompactAccessibilityStart {
+                    Group {
+                        if let name = viewModel.selectedResumeName, !name.isEmpty {
+                            Text(name)
+                        } else {
+                            Text(UploadCardCopy.subtitle)
+                        }
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(hasSelectedResume ? AppColors.accentSky : AppColors.textSecondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.center)
+                }
+            }
+
+            HStack(spacing: AppSpacing.sm) {
+                Image(systemName: "folder.fill")
+                Text(viewModel.selectedResumeName?.isEmpty == false ? "Choose a different file" : "Choose a file")
+                    .fontWeight(.bold)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .frame(minHeight: 52)
+            .foregroundStyle(.white)
+            .background(AppGradients.cta, in: RoundedRectangle(cornerRadius: Theme.radiusButton, style: .continuous))
+        }
+        .padding(usesCompactStart ? 14 : 18)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .fill(
+                    RadialGradient(
+                        colors: [AppColors.accentSky.opacity(0.12), .clear],
+                        center: .top,
+                        startRadius: 0,
+                        endRadius: 220
+                    )
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [7, 5]))
+                .foregroundStyle(AppColors.accentSky.opacity(0.42))
+        )
+    }
+
+    private var uploadLocations: some View {
+        HStack(spacing: AppSpacing.sm) {
+            Image(systemName: "folder")
+            Text("Files")
+            Text("·").foregroundStyle(Color.white.opacity(0.25))
+            Text("iCloud Drive")
+            Text("·").foregroundStyle(Color.white.opacity(0.25))
+            Text("Downloads")
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(AppColors.accentSky)
+        .padding(.vertical, 12)
+        .accessibilityHidden(true)
+    }
+
+    private var sampleCVButton: some View {
+        Button { showSampleCV = true } label: {
+            Label(SampleCVCopy.start, systemImage: "sparkles")
+                .font(.subheadline.weight(.bold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(usesCompactStart ? AppColors.accentSky : AppColors.textPrimary)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .contentShape(Rectangle())
+                .background {
+                    if !usesCompactStart {
+                        Color.clear.glassCard(cornerRadius: AppRadii.md)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home.sampleCV")
+    }
+
+    private var otherStarts: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            if !usesCompactStart {
+                sampleCVButton
+            }
 
             HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xs) {
                 Text(LinkedInHintCopy.hint)

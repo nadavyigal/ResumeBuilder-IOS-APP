@@ -1,3 +1,11 @@
+## 2026-11-30 Resumely W2-D local implementation
+
+Used the `ios-ux-wave2d` worktree for `claude/ux-wave2d`. Updated Home, the tab bar, the Résumé and Tools destinations, the Tools shortcut and rewrite copy, and the English/Hebrew string catalog. Updated the existing rewrite copy assertion and the task records. The branch was advanced to `fb83344` after #246 and #247 landed during the session.
+
+The simulator build redirected API and authentication to loopback and disabled analytics. Verified the iPhone 17 Debug build and full suite, the iPhone SE file picker and sample flow in English and Hebrew, and the first viewport with all five tab labels at default and largest accessibility text size. The largest-text fix places file requirements after the two actions and retains those requirements in the upload accessibility label.
+
+Stopped at the push and draft PR approval gate. L4 and L5 remain founder-run checks. W2-C has a separate gate.
+
 ## 2026-11-10: GoTrue parsing and source reconciliation (#227)
 
 After the separate #226 ordering fix passed its suite and was pushed, merged its source9d2fc2c locally into #227. Both sets of notes and main's #228 live-release record are retained, with row12 still marked unrun as specified. A merge-resolution script stopped early because a historical lesson contained a literal marker example; a subsequent shell commit retained three note conflicts. Caught before push, resolved all anchored conflict-marker lines and amended only that unpublished merge. Swift source merged without conflicts.

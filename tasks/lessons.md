@@ -1,3 +1,15 @@
+## 2026-11-30: Measure both initial Home actions against the tab bar at AX5
+
+**Category** SwiftUI accessibility.
+**Rule** At the largest accessibility size on a short viewport, let file requirements follow the upload and sample actions while retaining that information in the upload button's spoken label.
+**Why** The upload button fit, but the expanded file requirements pushed the sample action behind the tab bar on iPhone SE.
+
+## 2026-11-30: Check copy assertions when applying a wording decision
+
+**Category** Copy tests.
+**Rule** Before the full suite, search tests for the old phrase and update any exact or fragment assertion that the approved wording changes.
+**Why** The W2-D rewrite description passed the general claims checks but the first suite still required the old ATS-friendly fragment on that specific card.
+
 ## 2026-11-27: Wait for the screen to render before taking simulator evidence
 
 **Category:** Simulator QA.

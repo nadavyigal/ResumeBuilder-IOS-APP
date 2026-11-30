@@ -22,9 +22,9 @@ enum ResumlyTab: Int, CaseIterable {
     var label: LocalizedStringKey {
         switch self {
         case .tailor:    return "Home"
-        case .optimized: return "Optimized"
+        case .optimized: return "Résumé"
         case .design:    return "Design"
-        case .expert:    return "Expert"
+        case .expert:    return "Tools"
         case .me:        return "Me"
         }
     }
@@ -32,9 +32,9 @@ enum ResumlyTab: Int, CaseIterable {
     var accessibilityValue: LocalizedStringKey {
         switch self {
         case .tailor: return "Activation home tab"
-        case .optimized: return "Optimized resume tab"
+        case .optimized: return "Résumé tab"
         case .design: return "Design templates tab"
-        case .expert: return "Expert tools tab"
+        case .expert: return "Tools tab"
         case .me: return "Account tab"
         }
     }
