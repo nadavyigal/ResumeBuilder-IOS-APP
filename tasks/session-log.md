@@ -1,3 +1,7 @@
+## 2026-11-30 Resumely 1.6.3 local release prep
+
+Checked that the merged main tree matches the combined simulator test, prepared the 1.6.3 (42) version bump on `release/resumely-1.6.3`, and exported a signed local IPA. Verified the distribution signature and production host. Deferred Wave 3 and the W2-B copy that depends on L4 and L5. The next step is confirming the build number in App Store Connect before the TestFlight upload gate.
+
 ## 2026-11-30 Resumely W2-D local implementation
 
 Used the `ios-ux-wave2d` worktree for `claude/ux-wave2d`. Updated Home, the tab bar, the Résumé and Tools destinations, the Tools shortcut and rewrite copy, and the English/Hebrew string catalog. Updated the existing rewrite copy assertion and the task records. The branch was advanced to `fb83344` after #246 and #247 landed during the session.

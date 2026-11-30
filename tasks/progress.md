@@ -1,3 +1,10 @@
+# 2026-11-30 Resumely 1.6.3 release candidate
+
+- Release scope is Wave 1, W2-A, W2-C and W2-D. Wave 3 and W2-B are deferred with L4 and L5.
+- Source `103fc9e` matches the tested combined tree. iPhone 17 suite returned 759 passed, 11 skipped and zero failures. The signed 1.6.3 (42) archive and local App Store export passed. The IPA has the expected team, bundle ID, and production API configuration.
+- Public version is still 1.6.2. The prospective version and build are local until App Store Connect confirms availability. The browser requires Apple sign-in. A physical iPhone was unavailable for the TestFlight pass.
+- Next gate is App Store Connect build number confirmation and approval to upload for TestFlight. The QA checklist, IPA, and draft release copy are in `~/ux-audit/resumely/release-1.6.3/`.
+
 # 2026-11-30 Resumely W2-D
 
 - W2-D is ready for draft review on `claude/ux-wave2d`, based on `origin/main` at `fb83344`. Wave 1 #248, paywall #249, and hotfixes #246 and #247 are merged.
