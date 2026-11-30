@@ -1,3 +1,12 @@
+# 2026-11-30: 1.6.2 (41) live; hotfix PRs ready to merge
+
+Current Phase: Outage closed. 1.6.2 (41) live on the App Store since 2026-11-26; build 41 refresh returned 200 on 2026-11-26.
+Active Story: #247 and #246 brought up to date with main, waiting for founder yes to merge.
+Next Recommended Story: run `docs/qa/releases/1.6.2/store-install-checklist.md` on a phone; then merge #247 and #246.
+Blockers: founder yes to merge.
+Last Validation: 2026-11-30 Supabase edge_logs: build 41 POST /auth/v1/token 200. #246 and #247 delete_account files identical.
+Last Updated: 2026-11-30
+
 # 2026-11-28: Resumely UX Wave 2-A
 
 The export paywall explains that free PDF downloads are used up and Match Scores stay free. The 14-pack stays first. The user must select an offer to enable Continue. Both new strings have Hebrew translations.
@@ -15,6 +24,15 @@ Next Recommended Story: W2-A after W1 merges. W2-B waits for the L4 live free-do
 Last Validation: Debug build and Release simulator build passed. iPhone 17 unit suite passed with 757 passed and 11 skipped. The follow-up Debug build passed. On iPhone 17 at AX5, the upload button is fully visible on first display in English and Hebrew. All five tab controls expose localized accessibility values in both languages.
 Me header review fix: signed-in accounts now show the existing plan summary. Debug simulator build passed on iPhone 17 (iOS 26.5). Full unit suite: 757 passed, 11 skipped, 0 failed.
 Last Updated: 2026-11-28
+
+# 2026-11-25: iOS outage, hotfix 1.6.2 (41) with the publishable Supabase key
+
+Current Phase: Production outage. Legacy Supabase keys disabled 11:58 UTC; App Store 1.6.1 (40) gets 401 everywhere.
+Active Story: hotfix 1.6.2 (41), PR #247; upload commit ab29944 (same code as 40, key now `sb_publishable_`).
+Next Recommended Story: 1.6.2 (41) submitted, expedite approved 2026-11-25; when live, test on phone, merge #247; before April 2027 move builds to Xcode 27 (iOS 27 SDK).
+Blockers: Apple review time. Upload warning: built with iOS 26.5 SDK, allowed until April 2027.
+Last Validation: 2026-11-29 repo delete_account synced to deployed v4 (secret key), deno check OK. 2026-11-25 build 41 uploaded.
+Last Updated: 2026-11-25
 
 # 2026-11-25: Xcode Cloud script requires the publishable Supabase key (#245)
 
