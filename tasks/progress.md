@@ -1,3 +1,12 @@
+# 2026-12-01: 1.6.3 release plan
+
+Current Phase: 1.6.2 (41) live; 1.6.3 planned, not built.
+Active Story: 1.6.3 release plan in `docs/qa/releases/1.6.3/release-plan.md`, draft PR.
+Next Recommended Story: merge #250, run the 1.6.2 phone checklist, then bump to 1.6.3 (42) and archive.
+Blockers: founder yes on #250 and ship date; live App Store screenshot set unverified.
+Last Validation: 2026-12-01 git diff 6d38d59..main: 1.6.3 carries #239-#252 app changes; v2 screenshots show no tab bar.
+Last Updated: 2026-12-01
+
 # 2026-11-30 Resumely W2-D
 
 - W2-D is ready for draft review on `claude/ux-wave2d`, based on `origin/main` at `fb83344`. Wave 1 #248, paywall #249, and hotfixes #246 and #247 are merged.
