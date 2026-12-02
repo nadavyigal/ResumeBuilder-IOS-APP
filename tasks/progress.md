@@ -1,3 +1,12 @@
+# 2026-12-02: Resumely 1.6.3 (42) simulator build and tests
+
+Current Phase: 1.6.2 (41) live. 1.6.3 (42) built on `release/1.6.3`.
+Active Story: Release candidate verification. Docs PRs #250 and #253 are merged.
+Next Recommended Story: Run release QA on iPhone 17 and iPhone SE (3rd generation) in English and Hebrew, including the real styled PDF export flow.
+Blockers: Mac disk space interrupted Xcode result bundle writing. Simulator QA and the App Store Connect screenshot check are pending.
+Last Validation: iPhone 17, iOS 26.5. Debug build succeeded. Xcode reported 759 passed, 0 failed, and 11 skipped. The simulator uses English for the suite, and the export routing tests use a local PDF fixture.
+Last Updated: 2026-12-02
+
 # 2026-12-01: 1.6.3 release plan
 
 Current Phase: 1.6.2 (41) live; 1.6.3 planned, not built.
