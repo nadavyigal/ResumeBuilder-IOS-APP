@@ -17,7 +17,7 @@ Run this on a real iPhone, installed from the App Store, not TestFlight or Xcode
 | 1 | Install Resumely from the App Store. In Settings > General > iPhone Storage > Resumely, check the version. | 1.6.2 | |
 | 2 | Open the app. Look at the sign-in screen. | Email sign-in only. No Apple button. | |
 | 3 | Sign in with email (your real account). | Home loads. No "Unauthorized" (HE: "לא מורשה") banner. | |
-| 4 | Force quit the app (swipe it away). Wait at least 1 hour. Reopen. | Still signed in. Home loads with no error. This proves the token refresh works (the access token lasts 1 hour). | |
+| 4 | Force quit the app (swipe it away). Wait at least 1 hour. Reopen with Wi-Fi or mobile data on. Note the time. | Still signed in, Home loads. This alone does not prove the refresh: the app keeps the saved session if a refresh fails on the network. Pass only when the Supabase logs below show a `200` refresh-token request for build 41 at that time. | |
 | 5 | Run one Match Score: pick a CV, add a job link (for example the Indeed link that failed on 2026-11-25), tap check. | A Match Score appears. No 401 or "Unauthorized". | |
 | 6 | Export one PDF ("Download PDF", HE: "הורד PDF"). | The PDF saves, or the paywall shows if you have no downloads left. Both are a pass; an error is a fail. | |
 | 7 | Sign out ("Sign Out", HE: "התנתק"). Sign in with the test email account. | Sign-in works. | |
@@ -43,7 +43,19 @@ limit 50
 ```
 
 4. Pass: rows like `POST | 200 | .../auth/v1/token?grant_type=refresh_token | ResumeBuilder%20IOS%20APP/41 ...`.
-5. Fail: any 401 row for build 41. The response body would read "Legacy API keys are disabled".
+5. For step 4, find the `POST | 200 | .../auth/v1/token?grant_type=refresh_token` row for build 41 at the time you reopened the app. No such row means step 4 fails.
+6. Check for 401s across the whole test window with a separate query, with no row limit, so a 401 cannot be hidden behind newer rows:
+
+```sql
+select timestamp, event_message
+from logs
+where source = 'edge_logs'
+  and event_message like '%ResumeBuilder%20IOS%20APP/41%'
+  and event_message like '% | 401 | %'
+order by timestamp desc
+```
+
+7. Fail: any row from that query. The response body would read "Legacy API keys are disabled".
 
 Recorded so far: 2026-11-26 11:46 UTC, `POST | 200 | /auth/v1/token?grant_type=refresh_token | ResumeBuilder%20IOS%20APP/41`.
 

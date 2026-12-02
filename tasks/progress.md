@@ -5,6 +5,15 @@
 - Debug build and full unit suite passed on iPhone 17, iOS 26.5. 758 passed, 11 skipped, zero failures. iPhone SE Home passed English and Hebrew at default and largest accessibility text size, with both actions above the tab bar and the Hebrew controls and tab labels unclipped. Device captures are in `~/ux-audit/resumely/wave2d-shots/` and `~/ux-audit/resumely/wave2d-iphone17-shots/`.
 - W2-D is in draft PR #251 and awaits merge approval. W2-C is the next separate implementation. W2-B waits for L4 to confirm the live free allowance and balance behavior. Repeat-download copy waits for L5. Refresh App Store screenshots after W2-D merges.
 
+# 2026-11-30: #246 and #247 merged; checklist review fixes
+
+Current Phase: Outage closed. #246 (d258fdd) and #247 (fb83344) merged to main 2026-11-30.
+Active Story: fix 2 CodeRabbit findings on the 1.6.2 store install checklist (step 4 refresh proof, 401 query).
+Next Recommended Story: founder runs the 1.6.2 store install checklist on a phone; confirm JWT signing-key status in the dashboard.
+Blockers: #250 (draft) waits for founder yes to merge; CodeRabbit review rate limited.
+Last Validation: 2026-11-30 both PRs MERGEABLE CLEAN before merge, GitGuardian and CodeRabbit checks passed; docs-only fix.
+Last Updated: 2026-11-30
+
 # 2026-11-30: 1.6.2 (41) live; hotfix PRs ready to merge
 
 Current Phase: Outage closed. 1.6.2 (41) live on the App Store since 2026-11-26; build 41 refresh returned 200 on 2026-11-26.
