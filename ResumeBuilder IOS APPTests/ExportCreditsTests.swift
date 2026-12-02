@@ -533,21 +533,30 @@ final class ExportActionGateTests: XCTestCase {
     /// Before the preview finishes, export fetches the styled HTML and renders it on
     /// the phone, so the PDF keeps the chosen design instead of the server's layout.
     func testExportBeforeThePreviewLoadsUsesFetchedStyledHTMLNotTheServer() async throws {
+        let optimizationId = "fetched-\(UUID().uuidString)"
+        let html = "<html><body><h1>Fetched résumé</h1></body></html>"
         let box = RequestBox()
         let appState = AppState()
         appState.session = AuthSession(accessToken: "tok", refreshToken: "r", userId: "11111111-1111-4111-8111-111111111111", email: "a@example.com")
         let transport = RecordingTransport()
 
         let result = try await ResumeExportAction.exportPDF(
-            viewModel: OptimizedResumeViewModel(optimizationId: "fetched-\(UUID().uuidString)"),
+            viewModel: OptimizedResumeViewModel(optimizationId: optimizationId),
             appState: appState,
             renderedHTML: nil,
-            loadStyledHTML: { "<html><body><h1>Dana Levi</h1><p>Senior iOS engineer, Swift and SwiftUI.</p></body></html>" },
+            loadStyledHTML: { html },
             analytics: AnalyticsService(transport: transport),
             unlockService: ExportUnlockService(
-                apiClient: mockClient(status: 200, json: #"{"status":"unlocked","balance":4}"#, box: box)
-            )
+                apiClient: mockClient(status: 200, json: #"{"status":"already_unlocked","balance":4}"#, box: box)
+            ),
+            renderHTML: { renderedHTML, renderedID in
+                XCTAssertEqual(renderedHTML, html)
+                XCTAssertEqual(renderedID, optimizationId)
+                XCTAssertEqual(box.requests.count, 1, "the unlock precedes PDF rendering")
+                return try Self.writePDF(optimizationId: renderedID)
+            }
         )
+        defer { try? FileManager.default.removeItem(at: result.fileURL) }
 
         XCTAssertEqual(box.requests.count, 1, "the unlock call is the only request; no /api/download")
         XCTAssertTrue(FileManager.default.fileExists(atPath: result.fileURL.path))
@@ -556,30 +565,46 @@ final class ExportActionGateTests: XCTestCase {
     }
 
     func testExportWithLoadedPreviewReportsThePreviewPath() async throws {
+        let optimizationId = "preview-\(UUID().uuidString)"
+        let html = "<html><body><h1>Preview résumé</h1></body></html>"
         let box = RequestBox()
         let appState = AppState()
         appState.session = AuthSession(accessToken: "tok", refreshToken: "r", userId: "11111111-1111-4111-8111-111111111111", email: "a@example.com")
         let transport = RecordingTransport()
         var loaderCalled = false
 
-        _ = try await ResumeExportAction.exportPDF(
-            viewModel: OptimizedResumeViewModel(optimizationId: "preview-\(UUID().uuidString)"),
+        let result = try await ResumeExportAction.exportPDF(
+            viewModel: OptimizedResumeViewModel(optimizationId: optimizationId),
             appState: appState,
-            renderedHTML: "<html><body><h1>Dana Levi</h1><p>Senior iOS engineer, Swift and SwiftUI.</p></body></html>",
+            renderedHTML: html,
             loadStyledHTML: {
                 loaderCalled = true
                 return nil
             },
             analytics: AnalyticsService(transport: transport),
             unlockService: ExportUnlockService(
-                apiClient: mockClient(status: 200, json: #"{"status":"unlocked","balance":4}"#, box: box)
-            )
+                apiClient: mockClient(status: 200, json: #"{"status":"already_unlocked","balance":4}"#, box: box)
+            ),
+            renderHTML: { renderedHTML, renderedID in
+                XCTAssertEqual(renderedHTML, html)
+                XCTAssertEqual(renderedID, optimizationId)
+                return try Self.writePDF(optimizationId: renderedID)
+            }
         )
+        defer { try? FileManager.default.removeItem(at: result.fileURL) }
 
         XCTAssertFalse(loaderCalled, "a loaded preview is used as-is")
         XCTAssertEqual(box.requests.count, 1)
         let success = try await transport.waitForEvent("export_success")
         XCTAssertEqual(success["pdf_path"], "styled_preview")
+    }
+
+    private static func writePDF(optimizationId: String) throws -> URL {
+        try LocalResumePDFExporter.exportPDF(
+            sections: [OptimizedResumeSection(id: "summary", type: .summary, body: "iOS engineer", status: "optimized")],
+            contact: nil,
+            optimizationId: optimizationId
+        )
     }
 }
 

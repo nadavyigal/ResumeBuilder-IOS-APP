@@ -23,7 +23,10 @@ enum ResumeExportAction {
         /// Whether the user had a session when they tapped export. See `authorizeExport`.
         beganSignedIn: Bool = false,
         analytics: AnalyticsService = .shared,
-        unlockService: ExportUnlockService = ExportUnlockService()
+        unlockService: ExportUnlockService = ExportUnlockService(),
+        renderHTML: @MainActor (String, String) async throws -> URL = { html, optimizationId in
+            try await HTMLPDFExporter.exportPDF(html: html, optimizationId: optimizationId)
+        }
     ) async throws -> Result {
         guard let optimizationId = viewModel.optimizationIdentifier else {
             throw APIClientError.invalidResponse
@@ -40,12 +43,17 @@ enum ResumeExportAction {
             var styledURL: URL?
             var pdfPath = PDFPath.server
             do {
-                if let html = renderedHTML {
-                    pdfPath = .styledPreview
-                    styledURL = try await renderStyledPDF(html: html, optimizationId: optimizationId)
-                } else if let loadStyledHTML, let html = try await loadStyledHTML() {
-                    pdfPath = .styledFetched
-                    styledURL = try await renderStyledPDF(html: html, optimizationId: optimizationId)
+                let html: String?
+                if let renderedHTML {
+                    html = renderedHTML
+                } else {
+                    html = try await loadStyledHTML?()
+                }
+                if let html {
+                    let renderedURL = try await renderHTML(html, optimizationId)
+                    try PDFDownloadValidator.validatePDF(at: renderedURL)
+                    styledURL = renderedURL
+                    pdfPath = renderedHTML == nil ? .styledFetched : .styledPreview
                 }
             } catch {
                 styledHTMLFailureCode = ExportFailureCode.code(for: error)
@@ -104,13 +112,6 @@ enum ResumeExportAction {
         case styledPreview = "styled_preview"
         case styledFetched = "styled_fetched"
         case server
-    }
-
-    @MainActor
-    private static func renderStyledPDF(html: String, optimizationId: String) async throws -> URL {
-        let url = try await HTMLPDFExporter.exportPDF(html: html, optimizationId: optimizationId)
-        try PDFDownloadValidator.validatePDF(at: url)
-        return url
     }
 }
 
