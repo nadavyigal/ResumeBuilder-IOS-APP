@@ -45,6 +45,16 @@ This is a bigger release than "W2-C and W2-D". QA must cover W1 and W2-A too.
 - Sign in, optimize, export a PDF, sign out, delete account.
 - Supabase `edge_logs`: build 42 refresh returns `200`, and no 401 rows for build 42.
 
+### Build 43: Delete Account removes stored résumé files
+
+Status: **Not run.** Test on an iPhone using TestFlight 1.6.3 (43). Use a disposable account and a synthetic résumé. Do not use or inspect real customer files.
+
+1. Sign in, upload the synthetic résumé, and export a styled PDF. In Supabase Storage, confirm that at least one résumé upload exists for this test account. Record the exact bucket and object paths for the test upload and any server-stored exports or application files created by this run. A PDF saved only to the phone is not a server-stored export.
+2. While still signed in, tap **Delete Account**. From an authorized admin view, confirm the test account is gone and every recorded Storage object is absent. Check only the test account's paths. Losing access from the signed-out app is not evidence of file removal.
+3. Record the build, device, test date, and the account and Storage results separately. **Pass** only if the account and every confirmed object are gone. **Fail** if account deletion fails or any confirmed object remains. If no stored upload was confirmed before deletion, or Storage could not be checked afterward, mark Storage **Not verified**, not passed. Note any file type the run did not create as **Not exercised**.
+
+If cleanup fails, use [draft PR #218](https://github.com/nadavyigal/ResumeBuilder-IOS-APP/pull/218) as the starting point. Resolve the [nested-file cleanup finding](https://github.com/nadavyigal/ResumeBuilder-IOS-APP/pull/218#discussion_r4408860876) before treating that fix as ready, then repeat this check on the deployed fix.
+
 ## App Store screenshots
 
 The live set is unverified. The newest set in the repo is `dist/app-store-screenshots/app-store-v2/` (Oct 19). Whether it was uploaded can only be checked in App Store Connect.
