@@ -1,3 +1,9 @@
+## 2026-12-03: Place new account behavior in the V2 feature tree
+
+**Category:** iOS architecture.
+**Rule:** When extending behavior that is still implemented under the legacy Features tree, move the affected implementation under Features/V2 as part of the change.
+**Why:** Review caught new account-aware application loading in two legacy files. Moving both callers and their view model keeps the account feature together.
+
 ## 2026-12-03: Bind private iOS read and view caches to the account
 
 **Category:** Auth / iOS data.
