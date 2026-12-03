@@ -58,6 +58,7 @@ struct HTTPDataResponse: Sendable {
 struct APIClient: Sendable {
     var baseURL: URL = BackendConfig.apiBaseURL
     var session: URLSession = .shared
+    private let authenticatedReadSession: URLSession
     var longRunningSession: URLSession?
     var requestTimeout: TimeInterval = 30
     /// Asked before every POST to an OpenAI-backed route (App Review 5.1.2(i)).
@@ -73,10 +74,19 @@ struct APIClient: Sendable {
     ) {
         self.baseURL = baseURL
         self.session = session
+        self.authenticatedReadSession = session === URLSession.shared ? Self.uncachedReadSession : session
         self.longRunningSession = longRunningSession
         self.requestTimeout = requestTimeout
         self.consentGate = consentGate
     }
+
+    // Authorization alone does not partition Foundation's shared URL cache.
+    private static let uncachedReadSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpShouldSetCookies = false
+        return URLSession(configuration: configuration)
+    }()
 
     // Long-lived session for upload-resume: AI optimization can take 60-90s.
     private static let uploadSession: URLSession = {
@@ -161,14 +171,21 @@ struct APIClient: Sendable {
         return try await send(request)
     }
 
-    func get<T: Decodable>(endpoint: Endpoint, token: String?) async throws -> T {
-        var request = URLRequest(url: try url(for: endpoint), timeoutInterval: requestTimeout)
+    private func readRequest(url: URL, token: String?) -> URLRequest {
+        var request = URLRequest(url: url, timeoutInterval: requestTimeout)
         request.setValue(ResumelyClientHeader.value, forHTTPHeaderField: ResumelyClientHeader.name)
         request.httpMethod = "GET"
         if let token {
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.setValue("no-cache, no-store", forHTTPHeaderField: "Cache-Control")
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
-        return try await send(request)
+        return request
+    }
+
+    func get<T: Decodable>(endpoint: Endpoint, token: String?) async throws -> T {
+        let request = readRequest(url: try url(for: endpoint), token: token)
+        return try await send(request, using: token == nil ? session : authenticatedReadSession)
     }
 
     func getWithQuery<T: Decodable>(endpoint: Endpoint, token: String?) async throws -> T {
@@ -179,14 +196,8 @@ struct APIClient: Sendable {
         )
         let items = endpoint.queryItems
         if !items.isEmpty { components?.queryItems = items }
-        let url = components?.url ?? endpointURL
-        var request = URLRequest(url: url, timeoutInterval: requestTimeout)
-        request.setValue(ResumelyClientHeader.value, forHTTPHeaderField: ResumelyClientHeader.name)
-        request.httpMethod = "GET"
-        if let token {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-        return try await send(request)
+        let request = readRequest(url: components?.url ?? endpointURL, token: token)
+        return try await send(request, using: token == nil ? session : authenticatedReadSession)
     }
 
     func getData(endpoint: Endpoint, token: String?) async throws -> Data {
@@ -194,13 +205,9 @@ struct APIClient: Sendable {
     }
 
     func getDataResponse(endpoint: Endpoint, token: String?) async throws -> HTTPDataResponse {
-        var request = URLRequest(url: try url(for: endpoint), timeoutInterval: requestTimeout)
-        request.setValue(ResumelyClientHeader.value, forHTTPHeaderField: ResumelyClientHeader.name)
-        request.httpMethod = "GET"
-        if let token {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-        let (data, response) = try await session.data(for: request)
+        let request = readRequest(url: try url(for: endpoint), token: token)
+        let readSession = token == nil ? session : authenticatedReadSession
+        let (data, response) = try await readSession.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else { throw APIClientError.invalidResponse }
         if httpResponse.statusCode == 401 { throw APIClientError.unauthorized }
         if httpResponse.statusCode == 402 { throw APIClientError.paymentRequired }

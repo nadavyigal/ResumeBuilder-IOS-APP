@@ -7,6 +7,7 @@ struct RootView: View {
         Group {
             if appState.hasBootstrappedSession {
                 MainTabViewV2()
+                    .id(appState.accountContentGeneration)
             } else {
                 ProgressView()
                     .tint(Theme.accent)

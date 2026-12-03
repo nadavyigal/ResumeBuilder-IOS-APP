@@ -1,3 +1,9 @@
+## 2026-12-03: Bind private iOS read and view caches to the account
+
+**Category:** Auth / iOS data.
+**Rule:** Give persisted résumé state an account owner, discard responses from superseded sessions, and bypass shared HTTP caching for authenticated reads.
+**Why:** In build 43, a second sign-in showed the previous account's application rows, and the prior score and Latest Resume entry persisted across a cold launch.
+
 ## 2026-11-30: Measure both initial Home actions against the tab bar at AX5
 
 **Category** SwiftUI accessibility.

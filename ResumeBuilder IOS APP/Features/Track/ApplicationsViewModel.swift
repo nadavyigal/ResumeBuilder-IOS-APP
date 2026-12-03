@@ -8,21 +8,24 @@ final class ApplicationsViewModel {
     var isLoading = false
     var errorMessage: String?
 
-    private let service = ApplicationTrackingService()
+    @ObservationIgnored private var loadGeneration = 0
 
-    func load(token: String?) async {
-        guard let token else {
-            errorMessage = NSLocalizedString("Please sign in first.", comment: "")
-            return
-        }
-
+    func load(_ fetch: () async throws -> [ApplicationItem]) async {
+        guard !Task.isCancelled else { return }
+        loadGeneration &+= 1
+        let generation = loadGeneration
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer {
+            if loadGeneration == generation { isLoading = false }
+        }
 
         do {
-            applications = try await service.listApplications(token: token)
+            let result = try await fetch()
+            guard generation == loadGeneration, !Task.isCancelled else { return }
+            applications = result
         } catch {
+            guard generation == loadGeneration, !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
         }
     }

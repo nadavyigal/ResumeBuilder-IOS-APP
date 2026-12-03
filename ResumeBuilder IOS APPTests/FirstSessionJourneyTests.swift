@@ -221,7 +221,9 @@ final class FirstSessionJourneyTests: XCTestCase {
     }
 
     func testAppliedOptimizationIdPropagatesToEveryTabWrapper() async {
-        let harness = FirstSessionJourneyHarness(fixture: .synthetic)
+        let appState = AppState()
+        appState.session = authenticatedSession
+        let harness = FirstSessionJourneyHarness(fixture: .synthetic, appState: appState)
 
         harness.applyApprovedChanges()
 
@@ -229,7 +231,7 @@ final class FirstSessionJourneyTests: XCTestCase {
         XCTAssertTrue(harness.tabOptimizationIds.values.allSatisfy { $0 == harness.fixture.optimizationId })
         XCTAssertEqual(Set(harness.tabOptimizationIds.values).count, 1)
         XCTAssertEqual(
-            UserDefaults.standard.string(forKey: AppState.latestOptimizationKey),
+            persistedOptimizationId,
             harness.fixture.optimizationId
         )
     }
@@ -256,7 +258,7 @@ final class FirstSessionJourneyTests: XCTestCase {
         XCTAssertEqual(appState.latestOptimizationId, newestCompleted.id)
         XCTAssertEqual(appState.latestOptimization?.id, newestCompleted.id)
         XCTAssertEqual(appState.optimizationRecoveryState, .recovered)
-        XCTAssertEqual(UserDefaults.standard.string(forKey: AppState.latestOptimizationKey), newestCompleted.id)
+        XCTAssertEqual(persistedOptimizationId, newestCompleted.id)
     }
 
     func testStaleLocalOptimizationIsReplacedByBackendHistory() async {
@@ -313,7 +315,7 @@ final class FirstSessionJourneyTests: XCTestCase {
 
         XCTAssertEqual(appState.latestOptimizationId, "optimization-completed")
         XCTAssertEqual(
-            UserDefaults.standard.string(forKey: AppState.latestOptimizationKey),
+            persistedOptimizationId,
             "optimization-completed"
         )
         XCTAssertEqual(appState.optimizationRecoveryState, .failed)
@@ -337,7 +339,7 @@ final class FirstSessionJourneyTests: XCTestCase {
 
         XCTAssertEqual(appState.latestOptimizationId, "optimization-new")
         XCTAssertEqual(
-            UserDefaults.standard.string(forKey: AppState.latestOptimizationKey),
+            persistedOptimizationId,
             "optimization-new"
         )
         XCTAssertEqual(appState.optimizationRecoveryState, .idle)
@@ -362,8 +364,83 @@ final class FirstSessionJourneyTests: XCTestCase {
         await recovery.value
 
         XCTAssertNil(appState.latestOptimizationId)
-        XCTAssertNil(UserDefaults.standard.string(forKey: AppState.latestOptimizationKey))
+        XCTAssertNil(persistedOptimizationId)
         XCTAssertEqual(appState.optimizationRecoveryState, .idle)
+    }
+
+    func testSwitchingAccountsClearsOptimizationAndRejectsLateRecovery() async {
+        let historyService = SuspendedOptimizationHistoryService()
+        let appState = AppState(optimizationHistoryService: historyService)
+        appState.session = authenticatedSession
+        appState.latestOptimizationId = "optimization-account-a"
+
+        let recovery = Task { await appState.reconcileLatestOptimization() }
+        guard await waitForPendingRequest(on: historyService) else {
+            recovery.cancel()
+            return XCTFail("Recovery did not reach the pending history request")
+        }
+
+        let previousContentGeneration = appState.accountContentGeneration
+        appState.session = secondAccount
+        XCTAssertNotEqual(appState.accountContentGeneration, previousContentGeneration)
+        XCTAssertNil(appState.latestOptimizationId)
+        XCTAssertNil(persistedOptimizationId)
+        await historyService.succeed(
+            with: [optimizationItem(id: "optimization-account-a", status: "completed")]
+        )
+        await recovery.value
+
+        XCTAssertNil(appState.latestOptimizationId)
+        XCTAssertNil(appState.latestOptimization)
+        XCTAssertEqual(appState.optimizationRecoveryState, .idle)
+    }
+
+    func testAuthenticatedWorkRejectsSuccessAfterAccountChange() async {
+        let appState = AppState()
+        appState.session = authenticatedSession
+
+        do {
+            let _: String = try await appState.callWithFreshToken { _ in
+                appState.session = secondAccount
+                return "first-account-result"
+            }
+            XCTFail("An old account's success must be discarded")
+        } catch APIClientError.unauthorized {
+            XCTAssertEqual(appState.session?.userId, secondAccount.userId)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    func testColdLaunchDoesNotRestoreAnotherAccountsOptimization() {
+        let firstLaunch = AppState()
+        firstLaunch.session = authenticatedSession
+        firstLaunch.latestOptimizationId = "optimization-account-a"
+
+        let secondLaunch = AppState(authClient: RestoredAccountAuthClient(session: secondAccount))
+        secondLaunch.bootstrap()
+
+        XCTAssertNil(secondLaunch.latestOptimizationId)
+        XCTAssertNil(persistedOptimizationId)
+    }
+
+    func testColdLaunchRestoresOptimizationForItsOwner() {
+        let firstLaunch = AppState()
+        firstLaunch.session = authenticatedSession
+        firstLaunch.latestOptimizationId = "optimization-account-a"
+
+        let secondLaunch = AppState(authClient: RestoredAccountAuthClient(session: authenticatedSession))
+        secondLaunch.bootstrap()
+
+        XCTAssertEqual(secondLaunch.latestOptimizationId, "optimization-account-a")
+    }
+
+    private var persistedOptimizationId: String? {
+        UserDefaults.standard.dictionary(forKey: AppState.latestOptimizationKey)?["id"] as? String
+    }
+
+    private var secondAccount: AuthSession {
+        AuthSession(accessToken: "second-token", refreshToken: nil, userId: "second-user", email: nil)
     }
 
     private func waitForPendingRequest(
@@ -400,5 +477,18 @@ final class FirstSessionJourneyTests: XCTestCase {
             matchScorePercent: 80,
             status: status
         )
+    }
+}
+
+private struct RestoredAccountAuthClient: AuthClient {
+    let session: AuthSession
+
+    func restoreSession() -> AuthSession? { session }
+    func clearSession() {}
+    func refreshSession(refreshToken: String) async throws -> AuthSession {
+        throw AuthServiceError.invalidResponse
+    }
+    func deleteAccount(accessToken: String) async throws {
+        throw AuthServiceError.invalidResponse
     }
 }
