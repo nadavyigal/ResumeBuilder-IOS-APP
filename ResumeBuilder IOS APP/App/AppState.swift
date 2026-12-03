@@ -66,6 +66,8 @@ enum OptimizationRecoveryState: Sendable, Equatable {
 final class AppState {
     private var storedSession: AuthSession?
     @ObservationIgnored private var sessionGeneration: UInt64 = 0
+    // Remounts account-owned navigation and view models when leaving an account.
+    private(set) var accountContentGeneration = 0
 
     /// Explicit session installation is a new sign-in boundary, even when
     /// the same account and credentials are installed after signing out.
@@ -75,7 +77,14 @@ final class AppState {
             sessionGeneration &+= 1
             refreshTask?.cancel()
             refreshTask = nil
+            let previousSession = storedSession
             storedSession = newValue
+            if let previousSession, previousSession.userId != newValue?.userId {
+                clearAccountContent()
+                if previousSession.isAccountSession {
+                    accountContentGeneration &+= 1
+                }
+            }
         }
     }
     var pendingSharedJobURL: URL?
@@ -141,8 +150,8 @@ final class AppState {
             if didChange, latestOptimization?.id != normalized {
                 latestOptimization = nil
             }
-            if let normalized {
-                UserDefaults.standard.set(normalized, forKey: Self.latestOptimizationKey)
+            if let normalized, let owner = session?.userId {
+                UserDefaults.standard.set(["id": normalized, "owner": owner], forKey: Self.latestOptimizationKey)
             } else {
                 UserDefaults.standard.removeObject(forKey: Self.latestOptimizationKey)
             }
@@ -221,7 +230,14 @@ final class AppState {
             }
         }
         anonymousATSSessionId = UserDefaults.standard.string(forKey: anonymousSessionKey)
-        latestOptimizationId = UserDefaults.standard.string(forKey: Self.latestOptimizationKey)
+        // Legacy bare IDs have no verified owner. Recover those from account
+        // history instead of exposing them while the history request is pending.
+        let savedOptimization = UserDefaults.standard.dictionary(forKey: Self.latestOptimizationKey)
+        if let owner = session?.userId, savedOptimization?["owner"] as? String == owner {
+            latestOptimizationId = savedOptimization?["id"] as? String
+        } else {
+            latestOptimizationId = nil
+        }
         exportCompletion = Self.loadExportCompletion()
         optimizationJobURLs = Self.loadOptimizationJobURLs()
         optimizationReviewIds = Self.loadOptimizationReviewIds()
@@ -325,10 +341,17 @@ final class AppState {
     }
 
     func signOut() {
-        invalidateCreditsReads()
         authClient.clearSession()
-        optimizationRecoveryGeneration &+= 1
+        if session == nil { clearAccountContent() }
         session = nil
+        // Consent to send data to OpenAI belongs to the person who gave it.
+        consentCenter.clearAll()
+        AnalyticsService.shared.resetDistinctId()
+    }
+
+    private func clearAccountContent() {
+        invalidateCreditsReads()
+        optimizationRecoveryGeneration &+= 1
         creditsBalance = 0
         subscription = nil
         latestOptimizationId = nil
@@ -351,10 +374,8 @@ final class AppState {
         // in place it would float the next account's first score to whatever
         // this one reached (WP-45 D7).
         FitBaselineStore.shared.clear()
-        // Consent to send data to OpenAI belongs to the person who gave it. The
-        // next account, or a guest, on this phone is asked again (5.1.2(i)).
-        consentCenter.clearAll()
-        AnalyticsService.shared.resetDistinctId()
+        hasUploadedResumeThisSession = false
+        hasAddedJobThisSession = false
     }
 
     /// Deletes the account server-side, then clears all local state.
@@ -819,16 +840,19 @@ final class AppState {
             throw APIClientError.unauthorized
         }
 
+        let result: T
         do {
-            return try await work(token)
+            result = try await work(token)
         } catch APIClientError.unauthorized {
             guard sessionGeneration == generation, !Task.isCancelled,
                   let freshToken = await refreshAccessToken(),
                   sessionGeneration == generation, !Task.isCancelled else {
                 throw APIClientError.unauthorized
             }
-            return try await work(freshToken)
+            result = try await work(freshToken)
         }
+        guard sessionGeneration == generation else { throw APIClientError.unauthorized }
+        return result
     }
 
     /// An unlock or verified purchase supersedes reads made before that write,

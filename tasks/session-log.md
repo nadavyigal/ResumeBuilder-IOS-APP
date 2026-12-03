@@ -1,3 +1,9 @@
+## 2026-12-03: Resumely build 44 account isolation
+
+Build 43 carried application rows and optimization metadata across sign-ins. The list cleared after a cold launch, but the 39% score and Latest Resume entry remained. The preview returned a server error. Build 43 passed PDF export, session refresh, and disposable-account deletion.
+
+Build 44 binds the locally saved optimization to its owner and recovers legacy unowned IDs from history using a fresh authenticated request. The tab state is rebuilt when leaving a signed-in account. The Me tab reloads applications for the active account and drops late responses. Authenticated GETs bypass the shared HTTP cache.
+
 ## 2026-11-30 Resumely W2-D local implementation
 
 Used the `ios-ux-wave2d` worktree for `claude/ux-wave2d`. Updated Home, the tab bar, the Résumé and Tools destinations, the Tools shortcut and rewrite copy, and the English/Hebrew string catalog. Updated the existing rewrite copy assertion and the task records. The branch was advanced to `fb83344` after #246 and #247 landed during the session.

@@ -51,6 +51,16 @@ struct ProfileView: View {
         }
     }
 
+    private struct ApplicationsLoadKey: Equatable {
+        let userId: String
+        let refresh: Int
+    }
+
+    private var applicationsLoadKey: ApplicationsLoadKey? {
+        guard isActive, appState.isAuthenticated, let userId = appState.session?.userId else { return nil }
+        return ApplicationsLoadKey(userId: userId, refresh: appState.applicationsRefreshToken)
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -109,9 +119,7 @@ struct ProfileView: View {
             .navigationBarHidden(true)
             .task(id: isActive) {
                 guard isActive else { return }
-                async let optimization: Void = appState.reconcileLatestOptimization()
-                async let apps: Void = applicationsViewModel.load(token: appState.session?.accessToken)
-                _ = await (optimization, apps)
+                await appState.reconcileLatestOptimization()
                 if !appeared {
                     withAnimation(.easeOut(duration: 0.5)) { appeared = true }
                 }
@@ -135,9 +143,13 @@ struct ProfileView: View {
             .sheet(item: $changePasswordViewModel) { model in
                 ChangePasswordView(viewModel: model)
             }
-            .onChange(of: appState.applicationsRefreshToken) { _, _ in
-                guard isActive else { return }
-                Task { await applicationsViewModel.load(token: appState.session?.accessToken) }
+            .task(id: applicationsLoadKey) {
+                guard applicationsLoadKey != nil else { return }
+                await applicationsViewModel.load {
+                    try await appState.callWithFreshToken { token in
+                        try await ApplicationTrackingService().listApplications(token: token)
+                    }
+                }
             }
             .sheet(item: $comparePair) { pair in
                 NavigationStack {

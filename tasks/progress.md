@@ -1,3 +1,12 @@
+# 2026-12-03: Resumely 1.6.3 (44) account isolation
+
+Current Phase: 1.6.2 (41) live. 1.6.3 (43) remains in internal TestFlight.
+Active Story: Build 44 account-isolation fix and release verification.
+Blockers: Build 43 showed the prior account's application list immediately after sign-in and retained its score and Latest Resume after relaunch. The stale résumé preview returned HTTP 400.
+Last Validation: Build 43 PDF export, refresh, and disposable-account deletion passed on iPhone 13. The three new regressions failed on the previous source, and 45 focused simulator tests passed with the fix.
+Next Recommended Story: Verify build 44 on an iPhone 13 with two test accounts before App Review.
+Last Updated: 2026-12-03
+
 # 2026-12-02: Resumely 1.6.3 (42) simulator build and tests
 
 Current Phase: 1.6.2 (41) live. 1.6.3 (42) built on `release/1.6.3`.

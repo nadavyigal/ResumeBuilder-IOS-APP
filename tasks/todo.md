@@ -1,3 +1,10 @@
+# 2026-12-03 Resumely 1.6.3 (44), account isolation
+
+- [x] Reproduce cross-account state with tests for a direct switch, a cold launch with an old cache, and a delayed response.
+- [x] Scope saved optimization state and Me tab data to the account. Bypass the shared cache for authenticated reads.
+- [ ] Run the simulator suite and smoke checks, review the fix, then archive and upload build 44 for internal TestFlight.
+- [ ] Retest the account switch and core flows on the iPhone 13 before App Review.
+
 # 2026-11-30 Resumely W2-D, tab names and small-screen Home
 
 - [x] Update the tab bar, locked tab headings, Tools heading and shortcut, and rewrite description in `ResumlyTabBar.swift`, `OptimizedResumeTabView.swift`, `OptimizedResumeView.swift`, `ExpertTabView.swift`, `ExpertModesView.swift`, and `ExpertModesViewModel.swift`. Update English and Hebrew in `Localizable.xcstrings`. Update the rewrite copy assertion in `CopyClaimsTests.swift`.

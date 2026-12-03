@@ -1,3 +1,15 @@
+## 2026-12-03: Place new account behavior in the V2 feature tree
+
+**Category:** iOS architecture.
+**Rule:** When extending behavior that is still implemented under the legacy Features tree, move the affected implementation under Features/V2 as part of the change.
+**Why:** Review caught new account-aware application loading in two legacy files. Moving both callers and their view model keeps the account feature together.
+
+## 2026-12-03: Bind private iOS read and view caches to the account
+
+**Category:** Auth / iOS data.
+**Rule:** Give persisted résumé state an account owner, discard responses from superseded sessions, and bypass shared HTTP caching for authenticated reads.
+**Why:** In build 43, a second sign-in showed the previous account's application rows, and the prior score and Latest Resume entry persisted across a cold launch.
+
 ## 2026-11-30: Measure both initial Home actions against the tab bar at AX5
 
 **Category** SwiftUI accessibility.
