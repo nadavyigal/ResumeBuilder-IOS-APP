@@ -1,3 +1,12 @@
+# 2026-12-09: ASO sprint drafts and preview review prompt
+
+Current Phase: 1.6.3 (44) awaiting device check. ASO sprint drafts written, nothing in App Store Connect.
+Active Story: Hebrew and English listing drafts plus review prompt on the Preview export path.
+Next Recommended Story: Founder picks listing variants; run Hebrew/RTL PDF checklist on iPhone before Hebrew listing goes live.
+Blockers: Hebrew PDF export unverified on device; live Hebrew description unchecked for stale feature claims.
+Last Validation: 2026-12-09 iPhone 17 sim build OK; ExportCompletion + Analytics tests 46 passed, 0 failed.
+Last Updated: 2026-12-09
+
 # 2026-12-03: Resumely 1.6.3 (44) account isolation
 
 Current Phase: 1.6.2 (41) live. 1.6.3 (43) remains in internal TestFlight.
