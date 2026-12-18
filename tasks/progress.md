@@ -7,7 +7,7 @@ Last Completed Story: ASC setup and submit. Review login is `nadav.yigal+review2
 Next Recommended Story: after approval and release, the founder decides when to set `EXPORT_CREDITS_ENABLED` on (Vercel + redeploy, his yes), then remove the old 1.5.6 packs from sale. Before that: S7 accountant, WP-35 legal entity. Web password reset is fixed and live (web PR #208 merged 2026-11-05, Supabase template on `/auth/confirm`, Resend key rotated in the `resumebuilderaiteam` Resend account, leaked key deleted). Left on web: 11 old docs still hold the dead key.
 Blockers: Apple review.
 Last Validation: 2026-11-06: reset email for +review sent with the new Resend key, Delivered; its link opened in a clean browser lands on "Choose a new password". 2026-11-05: ASC "5 Items Submitted"; review2 ledger balance 0.
-Last Updated: 2026-11-06
+Last Updated: 2026-12-17
 
 # 2026-11-05: 1.6.0 (39) set up in App Store Connect, not submitted (PR #226)
 
