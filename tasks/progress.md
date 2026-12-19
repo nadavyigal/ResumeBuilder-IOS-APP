@@ -1,3 +1,12 @@
+# 2026-12-19: scripts/check.sh and REVIEW.md (iOS)
+
+Current Phase: 1.6.2 (41) live. Agent guardrails Wave 2: one pre-done check command plus review rules.
+Active Story: scripts/check.sh (script tests + xcodebuild test on iPhone 17 iOS 26.5; --fast builds only), AGENTS.md pointer, REVIEW.md.
+Blockers: none; PR needs one AI review before merge.
+Last Validation: 2026-12-19 check.sh green: 98s full (776 XCTest, 0 failures, 11 skipped; 20 script tests); --fast 215s cold.
+Next Recommended Story: Wave 3 in a week: Stop hook that runs check.sh, verify skill, sandbox trial.
+Last Updated: 2026-12-19
+
 # 2026-12-03: Resumely 1.6.3 (44) account isolation
 
 Current Phase: 1.6.2 (41) live. 1.6.3 (43) remains in internal TestFlight.

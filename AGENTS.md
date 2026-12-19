@@ -1,5 +1,7 @@
 # AGENTS.md — ResumeBuilder iOS
 
+**Run `scripts/check.sh` before saying done** (`--fast` builds without the simulator run). Review rules: `REVIEW.md`.
+
 > Thin router. Read this first, then load only what you need.
 > Do not load every Agent OS file — use the routing table below.
 
