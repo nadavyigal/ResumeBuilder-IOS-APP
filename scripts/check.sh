@@ -55,10 +55,13 @@ else
       echo "Note: the test host hit the known malloc teardown crash (tasks/lessons.md)." >&2
       echo "If 'Failing tests:' is empty and the count matches main, it is not your diff." >&2
     fi
+    if grep -q "Unable to find a destination" "$log"; then
+      echo "No simulator matches '$DESTINATION'. Set CHECK_DESTINATION to one you have (xcrun simctl list devices available)." >&2
+    fi
     echo "xcodebuild test failed. Full log: $log" >&2
     exit 1
   fi
-  grep -E "Executed [0-9]+ tests|TEST SUCCEEDED" "$log" | tail -3
+  grep -E "Executed [0-9]+ tests|TEST SUCCEEDED" "$log" | tail -3 || true
 fi
 
 printf '\ncheck.sh: all steps passed in %ss\n' "$(( $(date +%s) - start ))"
