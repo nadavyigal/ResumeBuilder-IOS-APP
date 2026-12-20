@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 import WebKit
 import OSLog
 
@@ -6,6 +7,7 @@ private let previewLogger = Logger(subsystem: "ResumeBuilder", category: "Resume
 
 struct ResumePreviewWebView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.requestReview) private var requestReview
     let optimizationId: String
     let sections: [OptimizedResumeSection]
     var contact: ResumeContact? = nil
@@ -31,6 +33,9 @@ struct ResumePreviewWebView: View {
     @State private var errorMessage: String?
     @State private var pdfURL: URL?
     @State private var showSharePDF = false
+    /// Set only after a validated PDF reaches the share sheet; the review
+    /// request waits for that sheet to close (same contract as the Improve screen).
+    @State private var pendingReviewAfterShare = false
     @State private var isDownloadingPDF = false
     /// Set when the server answers 402 for this export; opens the paywall sheet.
     @State private var paywallOptimizationId: String?
@@ -141,7 +146,7 @@ struct ResumePreviewWebView: View {
             guard active else { return }
             Task { await renderPreview(key: previewRequestKey) }
         }
-        .sheet(isPresented: $showSharePDF, onDismiss: { pdfURL = nil }) {
+        .sheet(isPresented: $showSharePDF, onDismiss: handleShareDismissed) {
             if let url = pdfURL {
                 ShareSheet(items: [url]).ignoresSafeArea()
             }
@@ -252,6 +257,18 @@ struct ResumePreviewWebView: View {
         }
     }
 
+    /// Asks for an App Store review after a successful export only. The gate
+    /// allows one request per app version and skips internal testers; Apple
+    /// applies its own limit (at most 3 prompts a year) on top.
+    private func handleShareDismissed() {
+        pdfURL = nil
+        guard pendingReviewAfterShare else { return }
+        pendingReviewAfterShare = false
+        guard ReviewPromptGate().claimAfterSuccessfulExport(hasCompletedExport: true) else { return }
+        AnalyticsService.shared.track(.appStoreReviewRequested(source: "preview_export_success"))
+        requestReview()
+    }
+
     private func downloadAndShare() async {
         isDownloadingPDF = true
         downloadError = nil
@@ -286,6 +303,7 @@ struct ResumePreviewWebView: View {
             do {
                 let dest = try await HTMLPDFExporter.exportPDF(html: styledHTML, optimizationId: optimizationId)
                 pdfURL = dest
+                pendingReviewAfterShare = true
                 showSharePDF = true
                 AnalyticsService.shared.track(.exportSuccess(optimizationId: optimizationId, hasCoverLetter: false, hasScreeningAnswers: false))
                 AnalyticsService.shared.track(.exportCompleted(optimizationId: optimizationId, source: unlock.analyticsSource))
@@ -302,6 +320,7 @@ struct ResumePreviewWebView: View {
             }
             let dest = try ExportFileStore.writePDFData(data, optimizationId: optimizationId)
             pdfURL = dest
+            pendingReviewAfterShare = true
             showSharePDF = true
             AnalyticsService.shared.track(.exportSuccess(optimizationId: optimizationId, hasCoverLetter: false, hasScreeningAnswers: false))
             AnalyticsService.shared.track(.exportCompleted(optimizationId: optimizationId, source: unlock.analyticsSource))
