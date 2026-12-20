@@ -24,14 +24,15 @@ final class RuntimeServicesTests: XCTestCase {
         XCTAssertNil(UserDefaults.standard.string(forKey: AppState.latestOptimizationKey))
     }
 
-    func testBootstrapKeepsPersistedRealOptimizationId() async {
+    func testBootstrapClearsLegacyOptimizationIdWithoutAnOwner() async {
         let realId = "b8f5608f-0f9b-45af-b893-dc0a18d6b20a"
         UserDefaults.standard.set(realId, forKey: AppState.latestOptimizationKey)
 
         let appState = AppState()
         appState.bootstrap()
 
-        XCTAssertEqual(appState.latestOptimizationId, realId)
+        XCTAssertNil(appState.latestOptimizationId)
+        XCTAssertNil(UserDefaults.standard.object(forKey: AppState.latestOptimizationKey))
     }
 
     override func tearDown() {

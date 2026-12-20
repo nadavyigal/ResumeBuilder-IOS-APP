@@ -336,15 +336,40 @@ final class PurchaseDeliveryTests: XCTestCase {
 
 @MainActor
 final class ExportCreditProductsTests: XCTestCase {
-    func testThreePacksInDisplayOrder() {
-        XCTAssertEqual(ExportCreditProducts.orderedIDs, ["resumely.exports.1", "resumely.exports.5", "resumely.exports.10"])
-        XCTAssertEqual(ExportCreditProducts.orderedIDs.map { ExportCreditProducts.credits(for: $0) }, [1, 5, 10])
+    private let retiredIDs = [
+        "credits_basic", "credits_saver", "credits_super",
+        "resumely.exports.1", "resumely.exports.5", "resumely.exports.10",
+    ]
+
+    func testTwoPacksThenProInSaleOrder() {
+        XCTAssertEqual(ResumelyProducts.orderedIDs, ["resumely.exports.14", "resumely.exports.5.v2", "resumely.pro.monthly"])
+        XCTAssertEqual(ResumelyProducts.orderedIDs.map { ResumelyProducts.exports(for: $0) }, [14, 5, nil])
+        XCTAssertEqual(ResumelyProducts.orderedIDs.map { ResumelyProducts.isSubscription($0) }, [false, false, true])
     }
 
     func testOldProductIdsAreNeverSold() {
-        for id in ["credits_basic", "credits_saver", "credits_super"] {
-            XCTAssertNil(ExportCreditProducts.credits(for: id))
+        for id in retiredIDs {
+            XCTAssertNil(ResumelyProducts.exports(for: id), id)
+            XCTAssertFalse(ResumelyProducts.isSubscription(id), id)
+            XCTAssertFalse(ResumelyProducts.orderedIDs.contains(id), id)
         }
+    }
+
+    /// A v1 pack someone already paid for, still unfinished, is still sent to
+    /// the server, which still grants it. The prototype IDs never were sold.
+    func testPaidV1PacksAreStillDeliveredButPrototypeIdsAreNot() {
+        XCTAssertEqual(ResumelyProducts.retiredPackIDs, ["resumely.exports.1", "resumely.exports.5", "resumely.exports.10"])
+        for id in ResumelyProducts.retiredPackIDs + ResumelyProducts.orderedIDs {
+            XCTAssertTrue(ResumelyProducts.isDeliverable(id), id)
+        }
+        for id in ["credits_basic", "credits_saver", "credits_super", "resumely.pro.yearly", ""] {
+            XCTAssertFalse(ResumelyProducts.isDeliverable(id), id)
+        }
+    }
+
+    func testPackRowsNameTheExportsInThePack() {
+        XCTAssertEqual(ExportPaywallCopy.packTitle(credits: 14), "14 PDF downloads")
+        XCTAssertEqual(ExportPaywallCopy.packTitle(credits: 5), "5 PDF downloads")
     }
 
     func testOnlyARealAccountCanBuy() {
@@ -407,6 +432,201 @@ final class ExportActionGateTests: XCTestCase {
         XCTAssertEqual(box.requests.count, 1, "the unlock call is the only request")
         let after = Set((try? FileManager.default.contentsOfDirectory(atPath: exportsDirectory.path)) ?? [])
         XCTAssertEqual(after.subtracting(before), [], "no export file may be written after a 402")
+    }
+
+    func testA402NeverFetchesTheStyledHTML() async throws {
+        let box = RequestBox()
+        let appState = AppState()
+        appState.session = AuthSession(accessToken: "tok", refreshToken: "r", userId: "11111111-1111-4111-8111-111111111111", email: "a@example.com")
+        var loaderCalled = false
+
+        _ = try? await ResumeExportAction.exportPDF(
+            viewModel: OptimizedResumeViewModel(optimizationId: "gate-402-loader-\(UUID().uuidString)"),
+            appState: appState,
+            loadStyledHTML: {
+                loaderCalled = true
+                return "<html><body><p>Résumé</p></body></html>"
+            },
+            analytics: AnalyticsService(transport: NoopTransport()),
+            unlockService: ExportUnlockService(
+                apiClient: mockClient(status: 402, json: #"{"error":"export_credits_required","balance":0}"#, box: box)
+            )
+        )
+
+        XCTAssertFalse(loaderCalled)
+    }
+
+    /// Codex P1 on #214: signed in, the design load fails, the token refresh is
+    /// rejected and signs out. With preview HTML on hand, the export must stop:
+    /// no file, no export_success, no silent guest export.
+    func testAnExportThatLostItsSessionStopsInsteadOfExportingAsAGuest() async throws {
+        let optimizationId = "lost-session-\(UUID().uuidString)"
+        let box = RequestBox()
+        let appState = AppState()
+        appState.session = AuthSession(accessToken: "tok", refreshToken: "r", userId: "11111111-1111-4111-8111-111111111111", email: "a@example.com")
+        let beganSignedIn = appState.session != nil
+        // What the rejected refresh's sign-out leaves behind.
+        appState.session = nil
+        let transport = RecordingTransport()
+        let exportsDirectory = FileManager.default
+            .urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ResumeBuilderExports", isDirectory: true)
+        let before = Set((try? FileManager.default.contentsOfDirectory(atPath: exportsDirectory.path)) ?? [])
+
+        do {
+            _ = try await ResumeExportAction.exportPDF(
+                viewModel: OptimizedResumeViewModel(optimizationId: optimizationId),
+                appState: appState,
+                renderedHTML: "<html><body><h1>Dana Levi</h1><p>Senior iOS engineer, Swift and SwiftUI.</p></body></html>",
+                beganSignedIn: beganSignedIn,
+                analytics: AnalyticsService(transport: transport),
+                unlockService: ExportUnlockService(
+                    apiClient: mockClient(status: 200, json: #"{"status":"unlocked","balance":4}"#, box: box)
+                )
+            )
+            XCTFail("expected the export to stop")
+        } catch {
+            guard case APIClientError.unauthorized = error else {
+                return XCTFail("expected unauthorized, got \(error)")
+            }
+        }
+
+        XCTAssertEqual(box.requests.count, 0, "no unlock is attempted without a session")
+        let after = Set((try? FileManager.default.contentsOfDirectory(atPath: exportsDirectory.path)) ?? [])
+        XCTAssertEqual(after.subtracting(before), [], "no export file may be written")
+        _ = try await transport.waitForEvent("export_failed")
+        XCTAssertFalse(transport.events.contains { $0.name == "export_success" })
+    }
+
+    /// No session at all asks for a free account and makes no file (pricing v2,
+    /// D5): a result left on screen after a sign-out cannot export for free.
+    func testAnExportWithNoSessionAsksForAnAccountAndMakesNoFile() async throws {
+        let box = RequestBox()
+        let appState = AppState()
+        appState.session = nil
+        let exportsDirectory = FileManager.default
+            .urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ResumeBuilderExports", isDirectory: true)
+        let before = Set((try? FileManager.default.contentsOfDirectory(atPath: exportsDirectory.path)) ?? [])
+
+        do {
+            _ = try await ResumeExportAction.exportPDF(
+                viewModel: OptimizedResumeViewModel(optimizationId: "guest-\(UUID().uuidString)"),
+                appState: appState,
+                renderedHTML: "<html><body><h1>Dana Levi</h1><p>Senior iOS engineer, Swift and SwiftUI.</p></body></html>",
+                beganSignedIn: false,
+                analytics: AnalyticsService(transport: NoopTransport()),
+                unlockService: ExportUnlockService(
+                    apiClient: mockClient(status: 200, json: #"{"status":"unlocked","balance":4}"#, box: box)
+                )
+            )
+            XCTFail("expected accountRequired")
+        } catch {
+            XCTAssertEqual(error as? ExportCreditsError, .accountRequired)
+        }
+
+        XCTAssertEqual(box.requests.count, 0)
+        let after = Set((try? FileManager.default.contentsOfDirectory(atPath: exportsDirectory.path)) ?? [])
+        XCTAssertEqual(after.subtracting(before), [], "no export file may be written")
+    }
+
+    /// Before the preview finishes, export fetches the styled HTML and renders it on
+    /// the phone, so the PDF keeps the chosen design instead of the server's layout.
+    func testExportBeforeThePreviewLoadsUsesFetchedStyledHTMLNotTheServer() async throws {
+        let optimizationId = "fetched-\(UUID().uuidString)"
+        let html = "<html><body><h1>Fetched résumé</h1></body></html>"
+        let box = RequestBox()
+        let appState = AppState()
+        appState.session = AuthSession(accessToken: "tok", refreshToken: "r", userId: "11111111-1111-4111-8111-111111111111", email: "a@example.com")
+        let transport = RecordingTransport()
+
+        let result = try await ResumeExportAction.exportPDF(
+            viewModel: OptimizedResumeViewModel(optimizationId: optimizationId),
+            appState: appState,
+            renderedHTML: nil,
+            loadStyledHTML: { html },
+            analytics: AnalyticsService(transport: transport),
+            unlockService: ExportUnlockService(
+                apiClient: mockClient(status: 200, json: #"{"status":"already_unlocked","balance":4}"#, box: box)
+            ),
+            renderHTML: { renderedHTML, renderedID in
+                XCTAssertEqual(renderedHTML, html)
+                XCTAssertEqual(renderedID, optimizationId)
+                XCTAssertEqual(box.requests.count, 1, "the unlock precedes PDF rendering")
+                return try Self.writePDF(optimizationId: renderedID)
+            }
+        )
+        defer { try? FileManager.default.removeItem(at: result.fileURL) }
+
+        XCTAssertEqual(box.requests.count, 1, "the unlock call is the only request; no /api/download")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: result.fileURL.path))
+        let success = try await transport.waitForEvent("export_success")
+        XCTAssertEqual(success["pdf_path"], "styled_fetched")
+    }
+
+    func testExportWithLoadedPreviewReportsThePreviewPath() async throws {
+        let optimizationId = "preview-\(UUID().uuidString)"
+        let html = "<html><body><h1>Preview résumé</h1></body></html>"
+        let box = RequestBox()
+        let appState = AppState()
+        appState.session = AuthSession(accessToken: "tok", refreshToken: "r", userId: "11111111-1111-4111-8111-111111111111", email: "a@example.com")
+        let transport = RecordingTransport()
+        var loaderCalled = false
+
+        let result = try await ResumeExportAction.exportPDF(
+            viewModel: OptimizedResumeViewModel(optimizationId: optimizationId),
+            appState: appState,
+            renderedHTML: html,
+            loadStyledHTML: {
+                loaderCalled = true
+                return nil
+            },
+            analytics: AnalyticsService(transport: transport),
+            unlockService: ExportUnlockService(
+                apiClient: mockClient(status: 200, json: #"{"status":"already_unlocked","balance":4}"#, box: box)
+            ),
+            renderHTML: { renderedHTML, renderedID in
+                XCTAssertEqual(renderedHTML, html)
+                XCTAssertEqual(renderedID, optimizationId)
+                return try Self.writePDF(optimizationId: renderedID)
+            }
+        )
+        defer { try? FileManager.default.removeItem(at: result.fileURL) }
+
+        XCTAssertFalse(loaderCalled, "a loaded preview is used as-is")
+        XCTAssertEqual(box.requests.count, 1)
+        let success = try await transport.waitForEvent("export_success")
+        XCTAssertEqual(success["pdf_path"], "styled_preview")
+    }
+
+    private static func writePDF(optimizationId: String) throws -> URL {
+        try LocalResumePDFExporter.exportPDF(
+            sections: [OptimizedResumeSection(id: "summary", type: .summary, body: "iOS engineer", status: "optimized")],
+            contact: nil,
+            optimizationId: optimizationId
+        )
+    }
+}
+
+/// @unchecked Sendable is safe here because tests touch it from the MainActor only.
+private final class RecordingTransport: AnalyticsTransport, @unchecked Sendable {
+    var events: [(name: String, properties: [String: String])] = []
+
+    func capture(event: String, properties: [String: String], distinctId: String) async throws {
+        events.append((event, properties))
+    }
+    func alias(previousDistinctId: String, userDistinctId: String, properties: [String: String]) async throws {}
+    func identify(distinctId: String, userProperties: [String: String]) async throws {}
+
+    /// `AnalyticsService.track` delivers on a detached Task, so poll briefly.
+    @MainActor
+    func waitForEvent(_ name: String) async throws -> [String: String] {
+        for _ in 0..<50 {
+            if let match = events.first(where: { $0.name == name }) { return match.properties }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTFail("\(name) was never captured")
+        return [:]
     }
 }
 
@@ -606,6 +826,7 @@ final class PendingPaywallRecoveryTests: XCTestCase {
         await model.load(for: buyer)
         XCTAssertEqual(retries, 0)
         XCTAssertEqual(priceLoads, 1)
-        XCTAssertEqual(model.phase, .ready)
+        // The stub loads no product, so there is nothing to sell: Try again.
+        XCTAssertEqual(model.phase, .unavailable)
     }
 }

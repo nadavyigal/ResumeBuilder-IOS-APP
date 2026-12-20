@@ -173,7 +173,7 @@ enum AnalyticsEvent: Sendable {
     /// `hasCoverLetter` / `hasScreeningAnswers` describe what the share sheet actually
     /// carried, not what exists. Without them there is no way to tell whether anyone
     /// ever exports a full application package.
-    case exportSuccess(optimizationId: String, hasCoverLetter: Bool = false, hasScreeningAnswers: Bool = false)
+    case exportSuccess(optimizationId: String, hasCoverLetter: Bool = false, hasScreeningAnswers: Bool = false, pdfPath: String? = nil)
     case appStoreReviewRequested(source: String)
     case exportShareResult(optimizationId: String, outcome: String)
     case exportFailed(optimizationId: String, errorCode: String)
@@ -240,6 +240,25 @@ enum AnalyticsEvent: Sendable {
     /// Fired only after the server granted the credits, not when StoreKit returned.
     case purchaseCompleted(productId: String, price: String, currency: String, creditsGranted: Int)
     case purchaseFailed(productId: String, reason: String)
+    // Pricing v2 funnel (plan section 6). The older names above keep firing
+    // through 1.6.0 so current dashboards do not break.
+    /// First Home appearance per install. `entry`: `home` or `shared_job`.
+    case onboardingStarted(entry: String)
+    /// A résumé reached the server, or the sample was opened. `method`: `file` or `sample`.
+    case cvUploaded(method: String)
+    /// A Match Score on screen. `source`: `own` or `sample`.
+    case matchScoreViewed(source: String, scoreBucket: String)
+    case pdfPreviewViewed(optimizationId: String, template: String)
+    /// The export paywall appeared. `entryPoint`: `optimized` or `preview`.
+    case paywallViewed(entryPoint: String, balance: Int)
+    /// A file reached the share sheet. `source`: `grant`, `pack`, `subscription` or `ungated`.
+    case exportCompleted(optimizationId: String, source: String)
+    /// The job input card appeared after a CV was picked. `mode`: `link` or `description`.
+    /// Without it, a user who picked a CV and left cannot be told apart from one
+    /// who never reached the job step (founder baseline, 2026-11-21).
+    case jobInputSeen(source: String, mode: String)
+    /// The user chose a different row on the export paywall.
+    case paywallOfferSelected(productId: String, isSubscription: Bool)
 
     nonisolated var name: String {
         switch self {
@@ -312,6 +331,14 @@ enum AnalyticsEvent: Sendable {
         case .purchasePending: return "purchase_pending"
         case .purchaseCompleted: return "purchase_completed"
         case .purchaseFailed: return "purchase_failed"
+        case .onboardingStarted: return "onboarding_started"
+        case .cvUploaded: return "cv_uploaded"
+        case .matchScoreViewed: return "match_score_viewed"
+        case .pdfPreviewViewed: return "pdf_preview_viewed"
+        case .paywallViewed: return "paywall_viewed"
+        case .jobInputSeen: return "job_input_seen"
+        case .paywallOfferSelected: return "paywall_offer_selected"
+        case .exportCompleted: return "export_completed"
         }
     }
 
@@ -382,12 +409,14 @@ enum AnalyticsEvent: Sendable {
             ]
         case .scoreScreenSignInTapped(let source, let scoreBucket):
             return ["source": source, "score_bucket": scoreBucket]
-        case .exportSuccess(let optimizationId, let hasCoverLetter, let hasScreeningAnswers):
-            return [
+        case .exportSuccess(let optimizationId, let hasCoverLetter, let hasScreeningAnswers, let pdfPath):
+            var properties = [
                 "optimization_id": optimizationId,
                 "has_cover_letter": hasCoverLetter ? "true" : "false",
                 "has_screening_answers": hasScreeningAnswers ? "true" : "false",
             ]
+            if let pdfPath { properties["pdf_path"] = pdfPath }
+            return properties
         case .exportShareResult(let optimizationId, let outcome):
             return ["optimization_id": optimizationId, "outcome": outcome]
         case .exportFailed(let optimizationId, let errorCode):
@@ -408,6 +437,22 @@ enum AnalyticsEvent: Sendable {
             ]
         case .purchaseFailed(let productId, let reason):
             return ["product_id": productId, "reason": reason]
+        case .onboardingStarted(let entry):
+            return ["entry": entry]
+        case .cvUploaded(let method):
+            return ["method": method]
+        case .matchScoreViewed(let source, let scoreBucket):
+            return ["source": source, "score_bucket": scoreBucket]
+        case .pdfPreviewViewed(let optimizationId, let template):
+            return ["optimization_id": optimizationId, "template": template]
+        case .paywallViewed(let entryPoint, let balance):
+            return ["entry_point": entryPoint, "balance": "\(balance)"]
+        case .exportCompleted(let optimizationId, let source):
+            return ["optimization_id": optimizationId, "source": source]
+        case .jobInputSeen(let source, let mode):
+            return ["source": source, "mode": mode]
+        case .paywallOfferSelected(let productId, let isSubscription):
+            return ["product_id": productId, "is_subscription": isSubscription ? "true" : "false"]
         case .appStoreReviewRequested(let source):
             return ["source": source]
         case .saveFailed(let optimizationId, let reason, let errorCode):
@@ -938,4 +983,33 @@ final class AnalyticsService {
     nonisolated static let forbiddenPropertyKeys: Set<String> = [
         "email", "name", "resume", "job", "job_description", "resume_text", "file_name",
     ]
+}
+
+/// `onboarding_started` once per install (pricing v2 funnel, step 1).
+enum OnboardingStartedOnce {
+    static let key = "analytics_onboarding_started"
+
+    /// Runs at app start, before any event of this launch. An install that
+    /// already has an analytics id was used before this build, so it is not a
+    /// new user and never sends `onboarding_started` (second-model on #226).
+    static func markExistingInstall(defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: key) else { return }
+        let priorIdentity = [
+            AnalyticsService.distinctIdKey,
+            AnalyticsService.anonymousSessionIdKey,
+            AnalyticsService.authenticatedUserIdKey,
+        ].contains { !(defaults.string(forKey: $0) ?? "").isEmpty }
+        if priorIdentity { defaults.set(true, forKey: key) }
+    }
+
+    @MainActor
+    static func trackIfFirst(
+        entry: String,
+        defaults: UserDefaults = .standard,
+        analytics: AnalyticsService = .shared
+    ) {
+        guard !defaults.bool(forKey: key) else { return }
+        defaults.set(true, forKey: key)
+        analytics.track(.onboardingStarted(entry: entry))
+    }
 }

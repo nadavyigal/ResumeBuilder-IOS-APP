@@ -2,12 +2,56 @@ import SwiftUI
 import StoreKit
 import UIKit
 
+/// Size of the résumé card on the Optimized screen. It shows the top half of a
+/// US Letter page (name, contact line, summary) so the score panel starts on
+/// the first screen of a phone, above the pinned export bar.
+nonisolated enum InlineResumePreviewLayout {
+    /// US Letter, width over height.
+    static let pageAspectRatio: CGFloat = 8.5 / 11
+    /// Share of the page height the card shows.
+    static let visiblePageFraction: CGFloat = 0.5
+    /// Width over height of the card.
+    static var cardAspectRatio: CGFloat { pageAspectRatio / visiblePageFraction }
+
+    static func cardHeight(forWidth width: CGFloat) -> CGFloat {
+        guard width > 0 else { return 0 }
+        return width / cardAspectRatio
+    }
+}
+
+/// The optional steps between a tailored résumé and sending it. Users went
+/// optimize, export, done, and never found the rest (tester, 2026-11-12: "you
+/// built nice features, it's a pity people don't reach them").
+nonisolated struct BeforeYouSendChecklist: Equatable {
+    enum Step: CaseIterable, Equatable { case improveMatch, coverLetter, design }
+
+    let hasImprovedMatch: Bool
+    let hasCoverLetter: Bool
+    let hasDesign: Bool
+
+    func isDone(_ step: Step) -> Bool {
+        switch step {
+        case .improveMatch: return hasImprovedMatch
+        case .coverLetter: return hasCoverLetter
+        case .design: return hasDesign
+        }
+    }
+
+    var isComplete: Bool { Step.allCases.allSatisfy(isDone) }
+    /// The first step still open, in the order the steps are listed.
+    var nextStep: Step? { Step.allCases.first { !isDone($0) } }
+}
+
 struct OptimizedResumeView: View {
     @Environment(AppState.self) private var appState
+    @Environment(LocalizationManager.self) private var localization
     @Environment(\.requestReview) private var requestReview
     @Bindable var viewModel: OptimizedResumeViewModel
     var isActive = true
     var onSwitchTab: (ResumlyTab) -> Void = { _ in }
+    /// The "Before you send" checklist. Only the Optimized tab sets it: other
+    /// hosts (Profile, History) have no tabs to switch to.
+    var showsNextSteps = false
 
     /// ATS headline percent for export "share score" copy (from Improve analysis).
     var atsScorePercent: Int? = nil
@@ -27,6 +71,10 @@ struct OptimizedResumeView: View {
     @State private var isDownloadingPDF = false
     /// Set when the server answers 402 for this export; opens the paywall sheet.
     @State private var paywallOptimizationId: String?
+    /// `match_score_viewed` once per screen, and only with this tab active.
+    @State private var scoreViewPolicy = ScoreViewPolicy()
+    /// The embedded preview failed to render; the paywall then opens without it.
+    @State private var previewFailed = false
     @State private var pdfTempURL: URL? = nil
     /// Everything the last export produced, résumé first. Drives the share sheet.
     @State private var packageFileURLs: [URL] = []
@@ -56,6 +104,10 @@ struct OptimizedResumeView: View {
     // Updated by the preview web view after each render-preview call.
     // Passed to the export action so the PDF matches the displayed design template.
     @State private var renderedPreviewHTML: String? = nil
+    /// The HTML the preview card is showing right now (also set on a cached
+    /// render, which `renderedPreviewHTML` misses). The full-page sheet reads it.
+    @State private var displayedPreviewHTML: String? = nil
+    @State private var showFullResume = false
 
     var body: some View {
         ScrollView {
@@ -74,14 +126,18 @@ struct OptimizedResumeView: View {
                 // supporting ATS/diagnosis panels so opening this tab never looks
                 // like the optimized document is missing on a phone-sized screen.
                 if let optId = viewModel.optimizationIdentifier {
+                    // Applied edits are reviewed here, before the page, so a
+                    // user who never scrolls still finds them (tester, 2026-11-12).
                     if viewModel.hasVisibleAppliedChanges {
-                        Label("Applied changes are ready to preview", systemImage: "checkmark.seal.fill")
-                            .font(.appSubheadline.weight(.semibold))
-                            .foregroundStyle(AppColors.accentTeal)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        seeWhatChangedLink
                             .padding(.horizontal, AppSpacing.lg)
                     }
 
+                    // A card showing the top of the page, not the whole page. A
+                    // full page filled the phone, so users never learned the score
+                    // and the next steps sit below it (tester, 2026-11-12). The
+                    // page stays first (lesson 2026-07-14); the full page opens
+                    // from the card.
                     ResumePreviewWebView(
                         optimizationId: optId,
                         sections: viewModel.sections,
@@ -89,8 +145,15 @@ struct OptimizedResumeView: View {
                         templateId: designVM?.selectedTemplateId,
                         customization: designVM?.customization,
                         isActive: isActive,
+                        isScrollEnabled: false,
                         renderedHTML: $renderedPreviewHTML,
+                        onRenderFailed: {
+                            previewFailed = true
+                            displayedPreviewHTML = nil
+                        },
                         onVisibleRender: { displayedHTML in
+                            displayedPreviewHTML = displayedHTML
+                            previewFailed = false
                             if let optimizationId = previewActivationPolicy.consumeVisibleRender(
                                 optimizationId: viewModel.optimizationIdentifier,
                                 renderedHTML: displayedHTML,
@@ -99,16 +162,19 @@ struct OptimizedResumeView: View {
                                 AnalyticsService.shared.track(
                                     .optimizedPreviewRendered(optimizationId: optimizationId)
                                 )
+                                AnalyticsService.shared.track(.pdfPreviewViewed(
+                                    optimizationId: optimizationId,
+                                    template: designVM?.selectedTemplateId ?? "default"
+                                ))
                             }
                         }
                     )
-                    .aspectRatio(8.5 / 11, contentMode: .fit)
+                    .aspectRatio(InlineResumePreviewLayout.cardAspectRatio, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: .bottom) { previewCardFooter }
                     .clipShape(RoundedRectangle(cornerRadius: AppRadii.lg))
                     .padding(.horizontal, AppSpacing.lg)
                     .accessibilityIdentifier("optimized-resume-preview")
-
-                    savedResumePanel
-                        .padding(.horizontal, AppSpacing.lg)
                 } else if viewModel.isLoadingSections || viewModel.isAwaitingInitialSections {
                     ProgressView("Loading resume…")
                         .tint(AppColors.accentViolet)
@@ -120,12 +186,26 @@ struct OptimizedResumeView: View {
                 if shouldShowATSInsightPanel {
                     atsInsightPanel
                         .padding(.horizontal, AppSpacing.lg)
+                        .onAppear { recordScoreViewIfActive() }
+                }
+
+                if showsNextSteps, viewModel.optimizationIdentifier != nil {
+                    beforeYouSendCard
+                        .padding(.horizontal, AppSpacing.lg)
+                }
+
+                // Saving to My Resumes is secondary; it follows the score so the
+                // score is what shows right under the page.
+                if viewModel.optimizationIdentifier != nil {
+                    savedResumePanel
+                        .padding(.horizontal, AppSpacing.lg)
                 }
 
                 // Diagnosis used to sit in front of this screen as a checkpoint;
                 // it is now reachable from it as an optional detail. Same screen,
-                // same view model — only its position in the flow moved.
-                if viewModel.optimizationIdentifier != nil {
+                // same view model — only its position in the flow moved. With
+                // applied changes the link sits above the page instead.
+                if viewModel.optimizationIdentifier != nil, !viewModel.hasVisibleAppliedChanges {
                     seeWhatChangedLink
                         .padding(.horizontal, AppSpacing.lg)
                 }
@@ -163,11 +243,13 @@ struct OptimizedResumeView: View {
         .onChange(of: appState.resumePreviewRefreshToken) { _, _ in
             Task {
                 await viewModel.forceReloadSections(appState: appState)
-                await designVM?.loadCurrentAssignment(token: appState.session?.accessToken)
+                await designVM?.loadCurrentAssignment(token: appState.session?.accessToken, forceRefresh: true)
             }
         }
         .onChange(of: viewModel.optimizationIdentifier) { _, newId in
             renderedPreviewHTML = nil
+            displayedPreviewHTML = nil
+            showFullResume = false
             pdfTempURL = nil
             showPDFShare = false
             shareOutcome = nil
@@ -228,7 +310,7 @@ struct OptimizedResumeView: View {
                 OnboardingView(viewModel: OnboardingViewModel(appState: appState))
             }
         }
-        .exportPaywall(optimizationId: $paywallOptimizationId) {
+        .exportPaywall(optimizationId: $paywallOptimizationId, entryPoint: "optimized") {
             // Credits granted: run the export the user tapped, no second tap.
             Task { await performExport() }
         }
@@ -268,9 +350,16 @@ struct OptimizedResumeView: View {
             guard isActive else { return }
             trackOptimizedAndExportVisibilityIfNeeded()
         }
+        // Signing in on this screen changes the account; what is on screen
+        // was seen by the new account too (second-model on #226).
+        .onChange(of: appState.session?.userId) { _, _ in
+            recordScoreViewIfActive()
+            if renderedPreviewHTML != nil { appState.markPDFPreviewSeen() }
+        }
         .onChange(of: isActive) { _, active in
             guard active else { return }
             trackOptimizedAndExportVisibilityIfNeeded()
+            recordScoreViewIfActive()
         }
         .onChange(of: viewModel.optimizationIdentifier) { _, _ in
             trackOptimizedAndExportVisibilityIfNeeded()
@@ -280,6 +369,9 @@ struct OptimizedResumeView: View {
         }
         .safeAreaInset(edge: .bottom) {
             bottomBar
+        }
+        .sheet(isPresented: $showFullResume) {
+            fullResumeSheet
         }
         .sheet(isPresented: $showRefineSheet) {
             refineSheet
@@ -361,10 +453,14 @@ struct OptimizedResumeView: View {
         }
         .navigationDestination(isPresented: $navigateToDiagnosis) {
             if let optId = viewModel.optimizationIdentifier {
+                // Reached from "See what changed": the only way on is back to
+                // the résumé, so say that (tester, 2026-11-12, was unsure the
+                // top arrow would return her).
                 ResumeDiagnosisView(
                     viewModel: ResumeDiagnosisViewModel(optimizationId: optId),
                     onImprove: { navigateToDiagnosis = false },
-                    onEditTargetJob: { navigateToDiagnosis = false }
+                    onEditTargetJob: { navigateToDiagnosis = false },
+                    returnActionTitle: "Back to my résumé"
                 )
             } else {
                 Text("Optimization not available.")
@@ -411,6 +507,139 @@ struct OptimizedResumeView: View {
         .accessibilityIdentifier("see-what-changed")
     }
 
+    // MARK: - Before you send
+
+    private var checklist: BeforeYouSendChecklist {
+        BeforeYouSendChecklist(
+            hasImprovedMatch: viewModel.hasCompletedATSImprovement,
+            hasCoverLetter: appState.submitPackageRecord(for: viewModel.optimizationIdentifier)?.hasCoverLetter == true,
+            hasDesign: designVM?.selectedTemplateId != nil
+        )
+    }
+
+    private var beforeYouSendCard: some View {
+        let list = checklist
+        return VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Text("Before you send")
+                .font(.appSubheadline.weight(.semibold))
+                .foregroundStyle(AppColors.textPrimary)
+            Text(list.isComplete ? "All set. Export below." : "Optional steps that make the application stronger.")
+                .font(.appCaption)
+                .foregroundStyle(AppColors.textSecondary)
+
+            ForEach(BeforeYouSendChecklist.Step.allCases, id: \.self) { step in
+                checklistRow(step, done: list.isDone(step), isNext: list.nextStep == step)
+            }
+        }
+        .padding(AppSpacing.lg)
+        .glassCard(cornerRadius: AppRadii.lg)
+        .accessibilityIdentifier("before-you-send")
+    }
+
+    private func checklistRow(_ step: BeforeYouSendChecklist.Step, done: Bool, isNext: Bool) -> some View {
+        let title: LocalizedStringKey
+        switch step {
+        case .improveMatch: title = "Improve match"
+        case .coverLetter: title = "Add a cover letter"
+        case .design: title = "Choose a design"
+        }
+        return Button {
+            switch step {
+            case .improveMatch:
+                AnalyticsService.shared.track(.atsImproveTapped(currentScore: viewModel.currentATSScore))
+                Task { await viewModel.improveATS(token: appState.session?.accessToken, appState: appState) }
+            case .coverLetter:
+                onSwitchTab(.expert)
+            case .design:
+                onSwitchTab(.design)
+            }
+        } label: {
+            HStack(spacing: AppSpacing.sm) {
+                Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(done ? AppColors.accentTeal : (isNext ? AppColors.accentViolet : AppColors.textTertiary))
+                Text(title)
+                    .font(.appSubheadline.weight(isNext ? .semibold : .regular))
+                    .foregroundStyle(done ? AppColors.textSecondary : AppColors.textPrimary)
+                    .strikethrough(done, color: AppColors.textTertiary)
+                Spacer(minLength: 0)
+                if !done {
+                    Image(systemName: "chevron.forward")
+                        .imageScale(.small)
+                        .foregroundStyle(AppColors.textTertiary)
+                }
+            }
+            .frame(minHeight: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(done || (step == .improveMatch && viewModel.isImprovingATS))
+        .accessibilityAddTraits(done ? .isSelected : [])
+    }
+
+    // MARK: - Preview card
+
+    /// Fade and "View full resume" over the bottom of the card. Shown only once
+    /// a page is on screen, so the loading and "Try Again" states stay tappable.
+    @ViewBuilder
+    private var previewCardFooter: some View {
+        if displayedPreviewHTML != nil {
+            ZStack(alignment: .bottom) {
+                // The whole card opens the full page. It also sits above the web
+                // view, so a swipe on the card scrolls this screen.
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { showFullResume = true }
+                    .accessibilityHidden(true)
+
+                LinearGradient(
+                    colors: [Color.white.opacity(0), Color.white.opacity(0.95)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 88)
+                .allowsHitTesting(false)
+
+                Button {
+                    showFullResume = true
+                } label: {
+                    Label("View full resume", systemImage: "arrow.up.left.and.arrow.down.right")
+                        .font(.appSubheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, AppSpacing.lg)
+                        .padding(.vertical, AppSpacing.sm)
+                        .background(Capsule().fill(AppColors.accentViolet))
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, AppSpacing.md)
+                .accessibilityIdentifier("view-full-resume")
+            }
+        }
+    }
+
+    private var fullResumeSheet: some View {
+        NavigationStack {
+            Group {
+                if let html = displayedPreviewHTML {
+                    RenderedResumeHTMLView(html: html)
+                        .ignoresSafeArea(edges: .bottom)
+                } else {
+                    ProgressView()
+                        .tint(AppColors.accentViolet)
+                }
+            }
+            .navigationTitle("Optimized Resume")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showFullResume = false }
+                }
+            }
+        }
+        // A sheet does not inherit the app's right-to-left direction (lesson
+        // 2026-10-19); only the résumé HTML carries its own.
+        .environment(\.layoutDirection, localization.layoutDirection)
+    }
+
     // MARK: - ATS score card (unchanged)
 
     private var shouldShowATSInsightPanel: Bool {
@@ -455,7 +684,7 @@ struct OptimizedResumeView: View {
         VStack(alignment: .leading, spacing: AppSpacing.lg) {
             HStack(alignment: .top, spacing: AppSpacing.md) {
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                    Text("Match score")
+                    Text("Estimated Match Score")
                         .font(.appCaption.weight(.bold))
                         .foregroundStyle(AppColors.accentTeal)
                     Text(currentScoreCaption)
@@ -466,6 +695,12 @@ struct OptimizedResumeView: View {
                         .font(.appCaption)
                         .foregroundStyle(AppColors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let previousBest = viewModel.previousBestLabel {
+                        Text(previousBest)
+                            .font(.appCaption.weight(.semibold))
+                            .foregroundStyle(AppColors.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
                 Spacer(minLength: AppSpacing.sm)
@@ -525,7 +760,7 @@ struct OptimizedResumeView: View {
 
             if viewModel.hasCompletedATSImprovement {
                 Label(
-                    viewModel.atsUpliftMessage ?? "Fit improvement applied once. The score above is current for this resume.",
+                    viewModel.atsUpliftMessage ?? "Done. Your score is updated.",
                     systemImage: "checkmark.seal.fill"
                 )
                 .font(.appCaption.weight(.semibold))
@@ -536,6 +771,9 @@ struct OptimizedResumeView: View {
                 .background(.black.opacity(0.18), in: RoundedRectangle(cornerRadius: AppRadii.md, style: .continuous))
                 .accessibilityIdentifier("fit-improvement-complete")
             } else {
+                // Same name as the blocker tip above ("Run Improve match…"), so
+                // the tip and the button read as one thing (tester, 2026-11-12:
+                // "Improve fit once" did not say what it does).
                 Button {
                     AnalyticsService.shared.track(.atsImproveTapped(currentScore: viewModel.currentATSScore))
                     Task { await viewModel.improveATS(token: appState.session?.accessToken, appState: appState) }
@@ -547,7 +785,7 @@ struct OptimizedResumeView: View {
                         } else {
                             Image(systemName: "gauge.with.dots.needle.67percent")
                         }
-                        Text(viewModel.isImprovingATS ? "Improving fit…" : "Improve fit once")
+                        Text(viewModel.isImprovingATS ? "Improving match…" : "Improve match")
                     }
                     .font(.appSubheadline.weight(.semibold))
                     .foregroundStyle(AppColors.textPrimary)
@@ -556,6 +794,11 @@ struct OptimizedResumeView: View {
                 .buttonStyle(GradientButtonStyle())
                 .disabled(viewModel.isImprovingATS)
                 .accessibilityIdentifier("improve-fit-once")
+
+                Text("A second pass on keywords and metrics.")
+                    .font(.appCaption)
+                    .foregroundStyle(AppColors.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
         }
         .padding(AppSpacing.lg)
@@ -713,7 +956,7 @@ struct OptimizedResumeView: View {
             }
 
             GradientButton(
-                title: "Export application package",
+                title: exportButtonTitle,
                 icon: "arrow.down.doc.fill",
                 isLoading: isDownloadingPDF
             ) {
@@ -812,7 +1055,7 @@ struct OptimizedResumeView: View {
                 }
                 .disabled(viewModel.optimizationIdentifier == nil)
 
-                improveButton(title: "Expert", icon: "rectangle.stack.badge.person.crop") {
+                improveButton(title: ResumlyTab.expert.label, icon: "rectangle.stack.badge.person.crop") {
                     onSwitchTab(.expert)
                 }
                 .disabled(viewModel.optimizationIdentifier == nil)
@@ -820,7 +1063,7 @@ struct OptimizedResumeView: View {
         }
     }
 
-    private func improveButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
+    private func improveButton(title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(.appCaption.weight(.semibold))
@@ -1043,6 +1286,14 @@ struct OptimizedResumeView: View {
 
     /// Names the artifacts this optimization actually has, so Export never promises
     /// something the share sheet will not contain.
+    /// "Package" only when there is more than the résumé to package (tester,
+    /// 2026-11-12: "why application package?" when exporting a résumé alone).
+    private var exportButtonTitle: LocalizedStringKey {
+        let record = appState.submitPackageRecord(for: viewModel.optimizationIdentifier)
+        let hasExtras = record?.hasCoverLetter == true || record?.hasScreeningAnswers == true
+        return hasExtras ? "Export application package" : "Export résumé"
+    }
+
     private var pendingPackageSummary: LocalizedStringKey {
         let record = appState.submitPackageRecord(for: viewModel.optimizationIdentifier)
         switch (record?.hasCoverLetter == true, record?.hasScreeningAnswers == true) {
@@ -1148,11 +1399,44 @@ struct OptimizedResumeView: View {
         isDownloadingPDF = true
         viewModel.errorMessage = nil
         defer { isDownloadingPDF = false }
+        if designVM == nil {
+            designVM = DesignViewModel(optimizationId: optimizationId)
+        }
+        // Read before the design load: a rejected token refresh there signs out,
+        // and that must stop the export, not turn it into a guest one.
+        let beganSignedIn = appState.session != nil
+        // The saved design loads in the background. Read it after that load, not before.
+        let settings = await designVM?.exportDesignSettings(token: appState.session?.accessToken) {
+            await appState.refreshAccessToken()
+        } ?? nil
+        let sections = viewModel.sections
+        let contact = viewModel.contact
+        // No settings means the saved design could not be read. Do not fetch a
+        // styled page for the default template as if it were the user's choice;
+        // use the loaded preview or the server PDF instead.
+        var loadStyledHTML: (@MainActor () async throws -> String?)?
+        if let settings {
+            loadStyledHTML = { [appState] in
+                try await appState.callWithFreshToken { token in
+                    try await StyledResumeHTML.fetch(
+                        optimizationId: optimizationId,
+                        templateId: settings.templateId,
+                        customization: settings.customization,
+                        sections: sections,
+                        contact: contact,
+                        token: token,
+                        service: RuntimeServices.resumeDesignService()
+                    )
+                }
+            }
+        }
         do {
             let result = try await ResumeExportAction.exportPDF(
                 viewModel: viewModel,
                 appState: appState,
-                renderedHTML: renderedPreviewHTML
+                renderedHTML: renderedPreviewHTML,
+                loadStyledHTML: loadStyledHTML,
+                beganSignedIn: beganSignedIn
             )
             pdfTempURL = result.fileURL
             packageFileURLs = result.packageFileURLs
@@ -1165,9 +1449,9 @@ struct OptimizedResumeView: View {
             showPDFShare = true
             showExportSuccess = true
         } catch ExportCreditsError.creditsRequired {
-            paywallOptimizationId = optimizationId
+            openPaywallIfEligible(optimizationId)
         } catch APIClientError.paymentRequired {
-            paywallOptimizationId = optimizationId
+            openPaywallIfEligible(optimizationId)
         } catch ExportCreditsError.accountRequired {
             // Exports need a real account once the gate is on (spec 6.3).
             showSaveAccount = true
@@ -1177,6 +1461,39 @@ struct OptimizedResumeView: View {
             } else {
                 viewModel.errorMessage = String(format: NSLocalizedString("PDF export failed: %@", comment: ""), error.localizedDescription)
             }
+        }
+    }
+
+    /// The paywall opens only after this account saw its own score and the
+    /// preview (plan 3.1). With no score on this screen the rule cannot be met
+    /// here, so the paywall opens rather than leaving the 402 with no way on.
+    @MainActor
+    private func openPaywallIfEligible(_ optimizationId: String) {
+        let eligibility = appState.paywallEligibility(
+            requiresScore: shouldShowATSInsightPanel,
+            requiresPreview: !previewFailed
+        )
+        if let notice = eligibility.notice {
+            viewModel.errorMessage = notice
+        } else {
+            paywallOptimizationId = optimizationId
+        }
+    }
+
+    /// Called when the panel appears and when the tab becomes active, because
+    /// a panel mounted in the hidden tab has no second `onAppear`.
+    private func recordScoreViewIfActive() {
+        let outcome = scoreViewPolicy.consume(
+            panelShown: shouldShowATSInsightPanel,
+            isActive: isActive,
+            score: viewModel.atsScoreAfter ?? viewModel.atsScoreBefore
+        )
+        if outcome.markSeen { appState.markMatchScoreSeen() }
+        if let score = outcome.trackedScore {
+            AnalyticsService.shared.track(.matchScoreViewed(
+                source: "own",
+                scoreBucket: AnalyticsEvent.scoreBucket(for: score)
+            ))
         }
     }
 
@@ -1692,4 +2009,5 @@ private extension View {
         )
     }
     .environment(AppState())
+    .environment(LocalizationManager.shared)
 }

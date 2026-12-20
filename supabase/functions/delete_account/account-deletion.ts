@@ -55,3 +55,112 @@ export function storageObjectPath(folder: string, name: string): string {
 export function isStorageFolder(entry: { id: string | null }): boolean {
   return entry.id == null;
 }
+
+export const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+export function jsonResponse(status: number, body: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+type Result = { error: { message: string; code?: string } | null };
+type Entry = { name: string; id: string | null };
+
+interface AccountServices {
+  bucket(name: string): {
+    list(folder: string, options: { limit: number; offset: number }): Promise<Result & { data: Entry[] | null }>;
+    remove(paths: string[]): Promise<Result>;
+  };
+  wipe(table: string, column: string, id: string): PromiseLike<Result>;
+  deleteUser(id: string): Promise<Result>;
+}
+
+type Bucket = ReturnType<AccountServices["bucket"]>;
+const batchSize = 100;
+
+async function listPage(bucket: Bucket, folder: string, offset: number): Promise<Entry[]> {
+  const { data, error } = await bucket.list(folder, { limit: batchSize, offset });
+  if (error || !Array.isArray(data)) throw new Error("Storage listing failed");
+  return data;
+}
+
+function isPathComponent(value: string): boolean {
+  return typeof value === "string" && value.length > 0 && value !== "." && value !== ".." && !/[\\/]/.test(value);
+}
+
+async function removeTree(bucket: Bucket, root: string) {
+  const folders = [root];
+  const paths: string[] = [];
+  // Finish paging before mutating the listing. No depth cutoff can skip a subtree.
+  while (folders.length) {
+    const folder = folders.pop()!;
+    let offset = 0;
+    for (;;) {
+      const page = await listPage(bucket, folder, offset);
+      for (const entry of page) {
+        if (!isPathComponent(entry.name)) {
+          throw new Error("Invalid storage path component");
+        }
+        const path = storageObjectPath(folder, entry.name);
+        if (isStorageFolder(entry)) folders.push(path);
+        else paths.push(path);
+      }
+      if (page.length < batchSize) break;
+      offset += page.length;
+    }
+  }
+  for (let start = 0; start < paths.length; start += batchSize) {
+    const { error } = await bucket.remove(paths.slice(start, start + batchSize));
+    if (error) throw new Error("Storage removal failed");
+  }
+}
+
+export async function deleteAuthenticatedAccount(userId: string, services: AccountServices): Promise<Response> {
+  if (!isPathComponent(userId)) {
+    return jsonResponse(401, { error: "Invalid account identity" });
+  }
+  try {
+    const roots = ACCOUNT_FILE_BUCKETS.map(({ bucket, folder }) => ({
+      bucket: services.bucket(bucket), root: folder(userId),
+    }));
+    for (const { bucket, root } of roots) await removeTree(bucket, root);
+    // A successful remove response alone does not prove every object was removed.
+    for (const { bucket, root } of roots) {
+      if ((await listPage(bucket, root, 0)).length) throw new Error("Storage cleanup incomplete");
+    }
+  } catch {
+    console.error("[delete_account] file removal failed");
+    return jsonResponse(500, { error: "Some account files could not be deleted. Please try again." });
+  }
+
+  const failures: string[] = [];
+  for (const [table, column] of ACCOUNT_CONTENT_TABLES) {
+    const { error } = await services.wipe(table, column, userId);
+    // Ignore "relation does not exist" so schema drift never blocks the rest.
+    if (error && error.code !== "42P01") {
+      failures.push(`${table}.${column}: ${error.message}`);
+    }
+  }
+
+  if (failures.length > 0) {
+    console.error("[delete_account] partial failure", { userId, failures });
+    return jsonResponse(500, {
+      error: "Some account data could not be deleted. Please try again.",
+    });
+  }
+
+  const { error: deleteUserError } = await services.deleteUser(userId);
+  if (deleteUserError) {
+    console.error("[delete_account] auth user deletion failed", deleteUserError);
+    return jsonResponse(500, { error: "Account data was removed but the account could not be deleted. Please try again." });
+  }
+
+  console.log("[delete_account] account deleted", { userId });
+  return jsonResponse(200, { success: true });
+}

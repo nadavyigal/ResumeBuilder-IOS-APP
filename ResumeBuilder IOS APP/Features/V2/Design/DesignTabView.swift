@@ -1,19 +1,22 @@
 import SwiftUI
 
-/// Tab-level wrapper for Design — locked until an optimization exists.
+/// Browsing is available before optimizing. Applying a design uses the latest result.
 struct DesignTabView: View {
     @Environment(AppState.self) private var appState
     @Bindable var viewModel: DesignViewModel
     var isActive = true
     var onSwitchTab: (ResumlyTab) -> Void
     var onPreview: (() -> Void)? = nil
+    var onChooseTemplate: (GalleryTemplate) -> Void = { _ in }
 
     var body: some View {
         Group {
             if appState.latestOptimizationId != nil {
                 RedesignResumeView(viewModel: viewModel, isActive: isActive, onPreview: onPreview)
-            } else {
+            } else if appState.optimizationRecoveryState == .loading || appState.optimizationRecoveryState == .failed {
                 lockedView
+            } else {
+                GuestDesignGallery(onChoose: onChooseTemplate)
             }
         }
     }
@@ -22,10 +25,10 @@ struct DesignTabView: View {
         LockedTabTeaser(
             title: "Design",
             headline: "Recruiter-ready templates, one tap.",
-            subtitle: "12 ATS-friendly templates. Swap layouts, colors, and fonts — every one stays simple to parse.",
+            subtitle: "Choose a layout with clear headings. Change the colors and fonts any time.",
             checklist: [
                 .init(title: "Upload your résumé", isComplete: appState.hasUploadedResumeThisSession),
-                .init(title: "Run Optimize once", isComplete: appState.latestOptimizationId != nil)
+                .init(title: "Check it against a job", isComplete: appState.latestOptimizationId != nil)
             ],
             ctaTitle: "Upload résumé on Home",
             systemImage: "paintbrush.fill",

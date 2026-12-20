@@ -12,10 +12,16 @@ struct ResumePreviewWebView: View {
     var templateId: String? = nil
     var customization: DesignCustomization? = nil
     var isActive = true
+    /// Off when the preview sits inside another scroll view as a card, so a
+    /// swipe on it scrolls the screen instead of the page.
+    var isScrollEnabled = true
     var renderDebounce: Duration = .zero
     /// Optional binding — when provided, updated each time the rendered HTML changes.
     /// The parent can read this to generate a PDF that matches the displayed design.
     var renderedHTML: Binding<String?> = .constant(nil)
+    /// The preview could not be shown; the caller then lets the paywall open
+    /// without it, since the server PDF can still be bought.
+    var onRenderFailed: @MainActor () -> Void = {}
     /// Fires only after WKWebView confirms the HTML navigation finished, carrying the
     /// markup that was actually displayed so the caller can judge what the user saw.
     var onVisibleRender: @MainActor (String) -> Void = { _ in }
@@ -59,7 +65,11 @@ struct ResumePreviewWebView: View {
                 WebKitHTMLView(
                     html: html,
                     baseURL: BackendConfig.apiBaseURL,
-                    onLoadSuccess: { onVisibleRender(html) }
+                    isScrollEnabled: isScrollEnabled,
+                    onLoadSuccess: {
+                        appState.markPDFPreviewSeen()
+                        onVisibleRender(html)
+                    }
                 ) { message in
                     previewLogger.error("Preview WebKit load failed for optimization \(optimizationId, privacy: .public): \(message, privacy: .public)")
                     errorMessage = NSLocalizedString("Preview unavailable. Try downloading the PDF instead.", comment: "")
@@ -121,6 +131,12 @@ struct ResumePreviewWebView: View {
             }
             await renderPreview(key: previewRequestKey)
         }
+        .onChange(of: appState.session?.userId) { _, _ in
+            if html != nil { appState.markPDFPreviewSeen() }
+        }
+        .onChange(of: errorMessage) { _, message in
+            if message != nil { onRenderFailed() }
+        }
         .onChange(of: isActive) { _, active in
             guard active else { return }
             Task { await renderPreview(key: previewRequestKey) }
@@ -130,7 +146,7 @@ struct ResumePreviewWebView: View {
                 ShareSheet(items: [url]).ignoresSafeArea()
             }
         }
-        .exportPaywall(optimizationId: $paywallOptimizationId) {
+        .exportPaywall(optimizationId: $paywallOptimizationId, entryPoint: "preview") {
             Task { await downloadAndShare() }
         }
         .sheet(isPresented: $showAccountOnboarding) {
@@ -191,12 +207,10 @@ struct ResumePreviewWebView: View {
         errorMessage = nil
         defer { isLoading = false }
         do {
-            let request = RenderPreviewRequest(
+            let request = StyledResumeHTML.request(
                 optimizationId: optimizationId,
-                templateId: templateId ?? "ats-clean",
-                customization: customization ?? .default,
-                resumeData: nil,
-                locale: LocalizationManager.shared.language.rawValue
+                templateId: templateId,
+                customization: customization
             )
             let response = try await designService.renderPreview(request, token: token)
             #if DEBUG
@@ -206,17 +220,9 @@ struct ResumePreviewWebView: View {
                 #if DEBUG
                 print("✅ [PREVIEW] using rendered HTML")
                 #endif
-                // Ensure RTL output for Hebrew résumés even if the backend ignored
-                // the locale hint. Direction is decided from the résumé content so
-                // an English résumé is never forced RTL.
-                // When sections are empty, detect direction from the rendered text
-                // only — strip tags first so Latin tag/attribute names don't skew it.
-                let plainPreviewText = previewHTML.replacingOccurrences(
-                    of: "<[^>]+>", with: " ", options: .regularExpression
+                let finalHTML = StyledResumeHTML.applyingDirection(
+                    to: previewHTML, sections: sections, contact: contact
                 )
-                let rtl = ResumeTextDirection.isRTL(sections: sections, contact: contact)
-                    || (sections.isEmpty && ResumeTextDirection.isRTLText(plainPreviewText))
-                let finalHTML = ResumeHTMLDirection.applyRTLIfNeeded(to: previewHTML, isRTL: rtl)
                 html = finalHTML
                 renderedHTML.wrappedValue = finalHTML
                 PreviewHTMLCache.store(finalHTML, for: key)
@@ -254,12 +260,18 @@ struct ResumePreviewWebView: View {
         defer { isDownloadingPDF = false }
         // The server decides first (StoreKit spec 6.4): no file, styled or not,
         // for an export it refused.
+        let unlock: ExportUnlockService.Response
         do {
-            try await appState.authorizeExport(optimizationId: optimizationId)
+            unlock = try await appState.authorizeExport(optimizationId: optimizationId)
         } catch {
             AnalyticsService.shared.track(.exportFailed(optimizationId: optimizationId, errorCode: ExportFailureCode.code(for: error)))
             if case ExportCreditsError.creditsRequired = error {
-                paywallOptimizationId = optimizationId
+                // This screen has no score to show; the preview is the rule here.
+                if let notice = appState.paywallEligibility(requiresScore: false, requiresPreview: errorMessage == nil).notice {
+                    downloadError = notice
+                } else {
+                    paywallOptimizationId = optimizationId
+                }
             } else if case ExportCreditsError.accountRequired = error {
                 showAccountOnboarding = true
             } else {
@@ -276,6 +288,7 @@ struct ResumePreviewWebView: View {
                 pdfURL = dest
                 showSharePDF = true
                 AnalyticsService.shared.track(.exportSuccess(optimizationId: optimizationId, hasCoverLetter: false, hasScreeningAnswers: false))
+                AnalyticsService.shared.track(.exportCompleted(optimizationId: optimizationId, source: unlock.analyticsSource))
                 return
             } catch {
                 styledHTMLFailureCode = ExportFailureCode.code(for: error)
@@ -291,6 +304,7 @@ struct ResumePreviewWebView: View {
             pdfURL = dest
             showSharePDF = true
             AnalyticsService.shared.track(.exportSuccess(optimizationId: optimizationId, hasCoverLetter: false, hasScreeningAnswers: false))
+            AnalyticsService.shared.track(.exportCompleted(optimizationId: optimizationId, source: unlock.analyticsSource))
         } catch {
             let fallbackCode = ExportFailureCode.code(for: error)
             let code = styledHTMLFailureCode.map { "styled_\($0)_fallback_\(fallbackCode)" } ?? fallbackCode
@@ -409,11 +423,53 @@ struct PreviewActivationPolicy: Sendable {
     }
 }
 
+/// What an on-screen score panel records. `MainTabViewV2` keeps the Optimized tab
+/// mounted at zero opacity, so a panel can appear while the user is on Home:
+/// that must not count as seen for the paywall rule or for `match_score_viewed`
+/// (Codex on #226). The caller asks again when the tab becomes active.
+struct ScoreViewPolicy: Sendable {
+    struct Outcome: Equatable, Sendable {
+        var markSeen = false
+        var trackedScore: Int?
+    }
+
+    private var didTrackScore = false
+
+    mutating func consume(panelShown: Bool, isActive: Bool, score: Int?) -> Outcome {
+        guard panelShown, isActive else { return Outcome() }
+        var outcome = Outcome(markSeen: true)
+        if !didTrackScore, let score {
+            didTrackScore = true
+            outcome.trackedScore = score
+        }
+        return outcome
+    }
+}
+
 // MARK: - WKWebView wrapper
+
+/// The full résumé page from HTML that is already rendered on screen. Read
+/// only: no render request, no export. Used for "View full resume".
+struct RenderedResumeHTMLView: View {
+    let html: String
+
+    var body: some View {
+        WebKitHTMLView(
+            html: html,
+            baseURL: BackendConfig.apiBaseURL,
+            isScrollEnabled: true,
+            onLoadSuccess: {},
+            onLoadFailure: { message in
+                previewLogger.error("Full resume view failed to load: \(message, privacy: .public)")
+            }
+        )
+    }
+}
 
 private struct WebKitHTMLView: UIViewRepresentable {
     let html: String
     let baseURL: URL?
+    var isScrollEnabled = true
     let onLoadSuccess: @MainActor () -> Void
     let onLoadFailure: @MainActor (String) -> Void
 
@@ -422,6 +478,7 @@ private struct WebKitHTMLView: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
+        webView.scrollView.isScrollEnabled = isScrollEnabled
         webView.scrollView.bounces = true
         webView.backgroundColor = .clear
         webView.isOpaque = false
@@ -435,6 +492,7 @@ private struct WebKitHTMLView: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.onLoadSuccess = onLoadSuccess
         context.coordinator.onLoadFailure = onLoadFailure
+        webView.scrollView.isScrollEnabled = isScrollEnabled
         guard context.coordinator.lastLoadedHTML != html else { return }
         context.coordinator.lastLoadedHTML = html
         webView.loadHTMLString(html, baseURL: baseURL)

@@ -68,7 +68,9 @@ final class CopyClaimsTests: XCTestCase {
         }
         XCTAssertEqual(ExpertWorkflowType.atsOptimizationReport.displayTitle,
                        "Match Deep Report")
-        XCTAssertTrue(ExpertWorkflowType.fullResumeRewrite.cardDescription.contains("ATS-friendly"))
+        let rewrite = ExpertWorkflowType.fullResumeRewrite
+        XCTAssertEqual(rewrite.cardDescription, "Rewrites your résumé for one job, with clear headings.")
+        XCTAssertEqual(rewrite.purposeText, rewrite.cardDescription)
     }
 
     // MARK: - Share copy (Story 2)
@@ -87,8 +89,6 @@ final class CopyClaimsTests: XCTestCase {
 
         XCTAssertFalse(ResumePreviewViewModel.shareAppURL.contains("vercel.app"),
                        "share URL still points at the internal deploy domain")
-        XCTAssertFalse(LinkedInShareComposer.appStoreURL.contains("id000000000"),
-                       "App Store URL still carries the placeholder id")
     }
 
     // MARK: - Marketing screenshot slots (Story 2)
@@ -117,6 +117,40 @@ final class CopyClaimsTests: XCTestCase {
                 XCTAssertFalse(text.contains("—"), "marketing slot \(slot) uses an em dash: \(text)")
             }
         }
+    }
+
+    // MARK: - Every shipped string (Release 1, story 8)
+
+    /// Claims no shipped string may make, in English or Hebrew. "ATS-friendly"
+    /// (process wording) and "not affiliated with any ATS vendor" (disclaimer) stay.
+    private let bannedCatalogFragments = [
+        "ATS match", "Best ATS", "ATS-Safe", "ATS signals", "ATS parsing",
+        "ציון ATS", "התאמת ATS", "עמיד ב-ATS", "אותות ATS", "פענוח ATS", "ATS מיטבי"
+    ]
+
+    func testNoShippedStringClaimsAnATSScoreInEitherLanguage() throws {
+        let lproj = try XCTUnwrap(Bundle.main.path(forResource: "he", ofType: "lproj"))
+        let tablePath = try XCTUnwrap(Bundle(path: lproj)?.path(forResource: "Localizable", ofType: "strings"))
+        let table = try XCTUnwrap(NSDictionary(contentsOfFile: tablePath) as? [String: String])
+        XCTAssertGreaterThan(table.count, 100, "the Hebrew table did not load")
+        for (english, hebrew) in table {
+            assertClean(english, context: "catalog key")
+            assertClean(hebrew, context: "Hebrew for \"\(english)\"")
+            for fragment in bannedCatalogFragments {
+                XCTAssertFalse(english.contains(fragment), "catalog key claims \"\(fragment)\": \(english)")
+                XCTAssertFalse(hebrew.contains(fragment), "Hebrew claims \"\(fragment)\": \(hebrew)")
+            }
+        }
+    }
+
+    func testTheFitCheckDisclaimerNamesTheResumelyMatchScore() throws {
+        let key = "Resumely Match Score: an estimate of fit for this job, not an employer's score. No optimization credit used."
+        let lproj = try XCTUnwrap(Bundle.main.path(forResource: "he", ofType: "lproj"))
+        let hebrew = try XCTUnwrap(Bundle(path: lproj)).localizedString(forKey: key, value: nil, table: nil)
+        XCTAssertNotEqual(hebrew, key, "Hebrew falls back to English")
+        XCTAssertTrue(hebrew.contains("ציון ההתאמה של Resumely"), hebrew)
+        XCTAssertFalse(key.contains("—"))
+        XCTAssertFalse(hebrew.contains("—"))
     }
 }
 

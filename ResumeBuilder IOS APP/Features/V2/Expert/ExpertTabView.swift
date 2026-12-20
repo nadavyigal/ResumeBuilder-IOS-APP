@@ -63,12 +63,12 @@ struct ExpertTabView: View {
 
     private var noOptimizationView: some View {
         LockedTabTeaser(
-            title: "Expert",
+            title: ResumlyTab.expert.label,
             headline: "The full submit package, done for you.",
             subtitle: "A tailored cover letter, likely recruiter questions, and an export-ready package for every application.",
             checklist: [
                 .init(title: "Upload your résumé", isComplete: appState.hasUploadedResumeThisSession),
-                .init(title: "Run Optimize once", isComplete: appState.latestOptimizationId != nil)
+                .init(title: "Check it against a job", isComplete: appState.latestOptimizationId != nil)
             ],
             ctaTitle: "Upload résumé on Home",
             systemImage: "rectangle.stack.badge.person.crop",

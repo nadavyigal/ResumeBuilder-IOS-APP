@@ -20,17 +20,26 @@ final class DesignViewModel {
 
     private(set) var optimizationId: String?
     private let designService: any ResumeDesignServiceProtocol
+    private var preferredTemplate: GalleryTemplate?
     private let apiClient = RuntimeServices.sharedAPIClient
     private var templatesByCategory: [String: [DesignTemplate]] = [:]
     private var loadingCategories: Set<String> = []
     private var didLoadInitialAssignment = false
+    /// The assignment load already running, so a second caller waits for it
+    /// instead of starting another one or reading the state too early.
+    private var assignmentLoad: Task<Void, Never>?
 
     init(
         optimizationId: String?,
+        preferredTemplate: GalleryTemplate? = nil,
         designService: any ResumeDesignServiceProtocol = RuntimeServices.resumeDesignService()
     ) {
         self.optimizationId = optimizationId
+        self.preferredTemplate = preferredTemplate
         self.designService = designService
+        if let preferredTemplate {
+            activeCategory = preferredTemplate.category
+        }
     }
 
     var selectedTemplate: DesignTemplate? {
@@ -52,20 +61,22 @@ final class DesignViewModel {
         didApplyCustomization = false
         styleHistory = []
         didLoadInitialAssignment = false
+        assignmentLoad = nil
     }
 
     func loadTemplates(token: String?) async {
         guard let token else { return }
         if !didLoadInitialAssignment, let optId = optimizationId {
             didLoadInitialAssignment = true
-            await loadCurrentAssignment(optimizationId: optId, token: token, shouldSyncCategory: true)
+            await loadCurrentAssignment(
+                optimizationId: optId,
+                token: token,
+                shouldSyncCategory: preferredTemplate == nil
+            )
         }
         let category = activeCategory
-        if let cached = templatesByCategory[category] {
-            templates = cached
-            if selectedTemplateId == nil || selectedTemplate?.category != category {
-                selectedTemplateId = cached.first?.id
-            }
+        if preferredTemplate == nil, let cached = templatesByCategory[category] {
+            showTemplates(cached, in: category)
             return
         }
         guard !loadingCategories.contains(category) else { return }
@@ -81,10 +92,7 @@ final class DesignViewModel {
             let loadedTemplates = try await designService.templates(category: category, token: token)
             templatesByCategory[category] = loadedTemplates
             guard activeCategory == category else { return }
-            templates = loadedTemplates
-            if selectedTemplateId == nil || selectedTemplate?.category != category {
-                selectedTemplateId = loadedTemplates.first?.id
-            }
+            showTemplates(loadedTemplates, in: category)
         } catch {
             if activeCategory == category {
                 errorMessage = userFacingMessage(for: error)
@@ -92,14 +100,66 @@ final class DesignViewModel {
         }
     }
 
-    func loadCurrentAssignment(token: String?) async {
+    private func showTemplates(_ available: [DesignTemplate], in category: String) {
+        templates = available
+        if let preferredTemplate, preferredTemplate.category == category {
+            self.preferredTemplate = nil
+            if let matching = available.first(where: { $0.slug == preferredTemplate.rawValue }) {
+                selectedTemplateId = matching.id
+                return
+            }
+        }
+        if selectedTemplate?.category != category {
+            selectedTemplateId = available.first?.id
+        }
+    }
+
+    /// `forceRefresh`: the user just saved a design elsewhere. Wait out a first load
+    /// still running (it may have started before the save), then fetch again.
+    func loadCurrentAssignment(token: String?, forceRefresh: Bool = false) async {
         guard let token, let optId = optimizationId else { return }
-        await loadCurrentAssignment(optimizationId: optId, token: token, shouldSyncCategory: true)
-        didLoadInitialAssignment = true
+        // Join only the first load. A later call is a refresh and has to hit the server again,
+        // otherwise a preview refresh would keep the previous design.
+        if !didLoadInitialAssignment, let assignmentLoad {
+            await assignmentLoad.value
+            if didLoadInitialAssignment && !forceRefresh { return }
+        }
+        let load = Task { @MainActor in
+            let result = await self.loadCurrentAssignment(optimizationId: optId, token: token, shouldSyncCategory: true)
+            if result == .ready {
+                self.didLoadInitialAssignment = true
+            }
+        }
+        assignmentLoad = load
+        await load.value
+    }
+
+    /// The template and customization an export should use. Waits out the saved-design
+    /// load when it is still running, and does not refetch once that load has finished,
+    /// so a template the user picked afterwards is kept. An expired token is not treated
+    /// as "no saved design": the caller supplies a refreshed token and the load runs once more.
+    func exportDesignSettings(
+        token: String?,
+        refreshedToken: @MainActor () async -> String? = { nil }
+    ) async -> (templateId: String?, customization: DesignCustomization)? {
+        if !didLoadInitialAssignment {
+            await loadCurrentAssignment(token: token)
+        }
+        // Retry only a session whose token was rejected. A guest has no token,
+        // and refreshing without a session signs out and clears their local
+        // progress (Codex P1 on d77b6a4).
+        if !didLoadInitialAssignment, token != nil {
+            await loadCurrentAssignment(token: await refreshedToken())
+        }
+        // A saved design that could not be read is not "no saved design":
+        // return nothing instead of the default template (Codex P2 on d77b6a4).
+        guard didLoadInitialAssignment else { return nil }
+        return (selectedTemplateId, customization)
     }
 
     func selectCategory(_ category: String) {
         guard activeCategory != category else { return }
+        preferredTemplate = nil
         activeCategory = category
         if let cached = templatesByCategory[category] {
             templates = cached
@@ -114,9 +174,16 @@ final class DesignViewModel {
         selectedTemplateId = templateId
     }
 
-    private func loadCurrentAssignment(optimizationId optId: String, token: String, shouldSyncCategory: Bool) async {
+    private enum AssignmentLoadResult {
+        case ready
+        case unauthorized
+        case failed
+    }
+
+    @discardableResult
+    private func loadCurrentAssignment(optimizationId optId: String, token: String, shouldSyncCategory: Bool) async -> AssignmentLoadResult {
         do {
-            guard let assignment = try await designService.currentAssignment(optimizationId: optId, token: token) else { return }
+            guard let assignment = try await designService.currentAssignment(optimizationId: optId, token: token) else { return .ready }
             if let template = assignment.template {
                 templatesByCategory[template.category] = mergeTemplate(template, into: templatesByCategory[template.category] ?? [])
                 if shouldSyncCategory, activeCategory != template.category {
@@ -132,12 +199,17 @@ final class DesignViewModel {
                 customization = decoded
             }
             didApplyCustomization = true
+            return .ready
         } catch let apiError as APIClientError {
             if case .serverError(let status, _) = apiError, status == 404 {
-                return
+                return .ready
             }
+            if case .unauthorized = apiError {
+                return .unauthorized
+            }
+            return .failed
         } catch {
-            // Non-fatal: the user can still choose a fresh template.
+            return .failed
         }
     }
 

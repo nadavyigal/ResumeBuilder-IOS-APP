@@ -18,8 +18,15 @@ enum ResumeExportAction {
         viewModel: OptimizedResumeViewModel,
         appState: AppState,
         renderedHTML: String? = nil,
+        /// Fetches the styled HTML when the preview hasn't produced it yet; nil means none available.
+        loadStyledHTML: (@MainActor () async throws -> String?)? = nil,
+        /// Whether the user had a session when they tapped export. See `authorizeExport`.
+        beganSignedIn: Bool = false,
         analytics: AnalyticsService = .shared,
-        unlockService: ExportUnlockService = ExportUnlockService()
+        unlockService: ExportUnlockService = ExportUnlockService(),
+        renderHTML: @MainActor (String, String) async throws -> URL = { html, optimizationId in
+            try await HTMLPDFExporter.exportPDF(html: html, optimizationId: optimizationId)
+        }
     ) async throws -> Result {
         guard let optimizationId = viewModel.optimizationIdentifier else {
             throw APIClientError.invalidResponse
@@ -30,23 +37,35 @@ enum ResumeExportAction {
             // The server decides first (StoreKit spec 6.4): no file is made, styled
             // or local, for an export it refused. A 402 reaches the caller as
             // ExportCreditsError.creditsRequired and opens the paywall.
-            try await appState.authorizeExport(optimizationId: optimizationId, service: unlockService)
-            let url: URL
-            if let html = renderedHTML {
-                // Generate PDF from the already-rendered styled HTML so the exported
-                // PDF matches the design template the user applied in the Design tab.
-                do {
-                    let styledURL = try await HTMLPDFExporter.exportPDF(html: html, optimizationId: optimizationId)
-                    try PDFDownloadValidator.validatePDF(at: styledURL)
-                    url = styledURL
-                } catch {
-                    styledHTMLFailureCode = ExportFailureCode.code(for: error)
-                    url = try await viewModel.downloadPDF(appState: appState)
+            let unlock = try await appState.authorizeExport(optimizationId: optimizationId, beganSignedIn: beganSignedIn, service: unlockService)
+            // The styled PDF matches the design the user picked; the server download
+            // can come back as a plain layout, so it is only the last fallback.
+            var styledURL: URL?
+            var pdfPath = PDFPath.server
+            do {
+                let html: String?
+                if let renderedHTML {
+                    html = renderedHTML
+                } else {
+                    html = try await loadStyledHTML?()
                 }
+                if let html {
+                    let renderedURL = try await renderHTML(html, optimizationId)
+                    try PDFDownloadValidator.validatePDF(at: renderedURL)
+                    styledURL = renderedURL
+                    pdfPath = renderedHTML == nil ? .styledFetched : .styledPreview
+                }
+            } catch {
+                styledHTMLFailureCode = ExportFailureCode.code(for: error)
+                pdfPath = .server
+            }
+            let url: URL
+            if let styledURL {
+                url = styledURL
             } else {
                 url = try await viewModel.downloadPDF(appState: appState)
+                try PDFDownloadValidator.validatePDF(at: url)
             }
-            try PDFDownloadValidator.validatePDF(at: url)
 
             // Whatever the user already generated ships with the résumé. Assembly runs
             // after validation and can only add files, so it cannot fail the export.
@@ -69,8 +88,10 @@ enum ResumeExportAction {
             analytics.track(.exportSuccess(
                 optimizationId: optimizationId,
                 hasCoverLetter: package.includedCoverLetter,
-                hasScreeningAnswers: package.includedScreeningAnswers
+                hasScreeningAnswers: package.includedScreeningAnswers,
+                pdfPath: pdfPath.rawValue
             ))
+            analytics.track(.exportCompleted(optimizationId: optimizationId, source: unlock.analyticsSource))
             return Result(
                 fileURL: url,
                 optimizationId: optimizationId,
@@ -85,6 +106,12 @@ enum ResumeExportAction {
             analytics.track(.exportFailed(optimizationId: optimizationId, errorCode: code))
             throw error
         }
+    }
+
+    enum PDFPath: String {
+        case styledPreview = "styled_preview"
+        case styledFetched = "styled_fetched"
+        case server
     }
 }
 
