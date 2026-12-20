@@ -48,13 +48,17 @@ clear_saved_language() {
   udid=$(xcrun simctl list devices available -j 2>/dev/null | python3 -c '
 import json, sys
 name, os_ = sys.argv[1], sys.argv[2]
+matches = []
 for runtime, devices in json.load(sys.stdin)["devices"].items():
+    if "iOS-" not in runtime:
+        continue
     version = runtime.rsplit("iOS-", 1)[-1].replace("-", ".")
     if os_ and version != os_:
         continue
-    for d in devices:
-        if d["name"] == name:
-            print(d["udid"]); sys.exit()
+    key = tuple(int(p) for p in version.split(".") if p.isdigit())
+    matches += [(key, d["udid"]) for d in devices if d["name"] == name]
+if matches:
+    print(max(matches)[1])  # no OS= given: the newest runtime, as xcodebuild picks
 ' "$name" "$os" 2>/dev/null || true)
   [ -n "$udid" ] || return 0
   xcrun simctl boot "$udid" >/dev/null 2>&1 || true
