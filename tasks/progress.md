@@ -16,6 +16,19 @@ Last Validation: 2026-12-19 check.sh green: 98s full (776 XCTest, 0 failures, 11
 Next Recommended Story: Wave 3 in a week: Stop hook that runs check.sh, verify skill, sandbox trial.
 Last Updated: 2026-12-19
 
+# 2026-12-16: Resumely 1.6.3 (44) on iPhone 13
+
+Status: QA, partial pass. No cross-account data observed in the screens checked.
+Current Phase: 1.6.3 live since 2026-12-03. Installed build 44 confirmed on device.
+Active Story: Two-account regression check for #256.
+Last Validation: PASS for A to guest to B and B cold launch on score and Latest Resume. A had 70% and a working full preview. B had neither before or after relaunch.
+Blockers: FAIL on A's “Save this application to Me” action. A blank sheet prevented saving a test row. Both lists were empty.
+Risks: The return to A, first frames during B sign-in and isolation of populated application rows remain unverified.
+Next Recommended Story: Investigate the blank sheet and repeat with a distinct saved application in A.
+Last Updated: 2026-12-16
+Current Branch: docs/iphone13-build44-qa
+Latest Commit: 591e8e6 (documentation base)
+
 # 2026-12-03: Resumely 1.6.3 (44) account isolation
 
 Current Phase: 1.6.2 (41) live. 1.6.3 (43) remains in internal TestFlight.

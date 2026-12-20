@@ -1,3 +1,10 @@
+# 2026-12-16 Resumely 1.6.3 (44) on iPhone 13
+
+- [x] Compare A, guest and B. Force-close and reopen as B. Check score, Latest Resume and application list.
+- [ ] Sign back into A and verify the 70% score and résumé return.
+- [ ] Reproduce the blank save sheet and verify that a sample application can be saved.
+- [ ] Repeat the switch with a populated A list and watch for a flash of A's rows at B sign-in.
+
 # 2026-12-03 Resumely 1.6.3 (44), account isolation
 
 - [x] Reproduce cross-account state with tests for a direct switch, a cold launch with an old cache, and a delayed response.
