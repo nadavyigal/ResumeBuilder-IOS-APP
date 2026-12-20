@@ -8,7 +8,7 @@ Order: impact on demand first, then the 2027-01-14 model deadline, then cleanup.
 
 - **App Store:** 1.6.3 live since 2026-12-03 23:42 UTC (public lookup, id 6776752349). US: 0 ratings. IL: 2 ratings.
 - **Model deadline (2027-01-14, gpt-4o-mini shuts down):** web #227 "Replace GPT-4o mini defaults with GPT-6 Luna" merged 2026-12-17. On web `main`, `src/lib/model-tiers.ts:34-36` defaults are PLAN `gpt-6.2-sol`, WRITER `gpt-6.1-terra`, FAST `gpt-6-luna`. No `gpt-4o` / `gpt-4.1` default is left in `src/` (only comments and eval price tables). A production deploy exists from 2026-12-19/20, after the merge. **Not verified:** the Vercel production values of `OPENAI_MODEL_*` and `AGENT_SDK_MODEL` (the CLI is not linked in that checkout). An env value set to a retired id would still win over the code default.
-- **`EXPORT_CREDITS_ENABLED`:** still a founder decision. Code gate: `src/lib/export-credits.ts:51` (true only when the env value is the string `true`).
+- **Billing is ON:** `EXPORT_CREDITS_ENABLED=true` in Vercel production since 2026-11-08 (EXD-041, web PR #210, web `tasks/progress.md:167-176`). iOS exports past the 3 free ones need a pack or Pro; web exports stay free. Kill switch: delete the variable and redeploy. Code gate: `src/lib/export-credits.ts:51`.
 - **Demand:** 0 purchases every week 2026-11-07 to 2026-12-04, 0 to 3 arrivals a week (vault, not re-read today).
 - **Open PRs:** iOS 9, web 8 (triage below). iOS #259 and #225 now have merge conflicts.
 
@@ -27,7 +27,7 @@ Order matters. Nothing here is for an agent.
 1. **Vercel env check (deadline 2027-01-14).** Vercel dashboard, project `new-resume-builder-ai`, Settings, Environment Variables, Production. Confirm `OPENAI_MODEL_PLAN`, `OPENAI_MODEL_WRITER`, `OPENAI_MODEL_FAST`, `AGENT_SDK_MODEL` are either unset (code defaults are GPT-6 since #227) or set to a GPT-6 id. Any value with `gpt-4o` or `gpt-4.1` must change, then redeploy. 5 minutes.
 2. **Review the 10 calibration labels** in web `evals/resume-optimizer/calibration.ts`. Waiting since 2026-11-25.
 3. **Pick the traffic test.** Approve or edit the Hebrew listing drafts in iOS #258. Then 1.6.4 carries #258's review prompt and the new Hebrew metadata (App Store Connect, your step: no upload credential exists for agents).
-4. **`EXPORT_CREDITS_ENABLED` decision.** Recommendation: keep it off until the Hebrew listing test has 4 weeks of arrivals. At 0 to 3 arrivals a week a gate at export cannot be measured and blocks the one activation signal (exports). If you turn it on: Vercel env change, redeploy, then take the old 1.5.6 packs off sale in App Store Connect.
+4. **Read-only check: old 1.5.6 packs off sale.** App Store Connect, Resumely, In-App Purchases. Confirm the 1.5.6-era packs show "Removed from Sale" and only the current packs (5, 14) and Pro are for sale. Change nothing unless an old pack is still on sale; then removing it is your step. Billing itself (`EXPORT_CREDITS_ENABLED`) has been on since 2026-11-08 and needs no decision.
 5. **Merge or close (my triage, your click):**
 
 | PR | What | Call |
@@ -183,12 +183,12 @@ Rules: no guesses about rules or sizes. No em dashes. Do not join, post or messa
 
 ## Muse
 
-Rules: drafts only. Never publish, schedule, edit a profile or delete anything without the founder's "Approved" on that exact item. Source of truth: the vault kit `02-Products/ResumeBuilder/social-muse/resumely-muse-kit-v2.md`. Hooks use curiosity or a concrete result, never shame or fear. No invented numbers or testimonials. No prices. Match Score is always "an estimate". No ATS promises. No em dashes. Claude runs `clean-copy` on every draft before the founder approves.
+Rules: drafts only. Never publish, schedule, edit a profile or delete anything without the founder's "Approved" on that exact item. Billing is on: iOS exports past the 3 free ones need a pack or Pro, so no draft may say or imply that exporting is free, unlimited or included. "Free to download" stays allowed (kit rule 4). Source of truth: the vault kit `02-Products/ResumeBuilder/social-muse/resumely-muse-kit-v2.md`. Hooks use curiosity or a concrete result, never shame or fear. No invented numbers or testimonials. No prices. Match Score is always "an estimate". No ATS promises. No em dashes. Claude runs `clean-copy` on every draft before the founder approves.
 
 ### M1. Instagram carousel: "Paste the job. See what's missing."
 
 ```
-Use only the Resumely Marketing Context Kit (v2) I gave you. Draft, do not publish or schedule.
+Use only the Resumely Marketing Context Kit (v2) I gave you. Draft, do not publish or schedule. Do not say or imply that exporting is free or unlimited.
 
 Make one Instagram carousel, 5 slides, for content pillar 1 "Fit before you apply".
 Flow: add your résumé, paste the job posting or its link, see the Resumely Match Score (an estimate) and the top gaps, fix the first gap, export a PDF.
@@ -210,6 +210,7 @@ Same rules as before: curiosity or concrete-result hook, no invented numbers, no
 
 ```
 Use only the Resumely Marketing Context Kit (v2). Draft, do not publish.
+Do not say or imply that exporting is free or unlimited.
 A 20-second Instagram Reel script for pillar 5: tailor on the phone, pick a template, export a PDF, add a cover letter for the same job. Give: shot list with seconds, on-screen text per shot (max 8 words), voiceover line per shot, and the caption (max 40 words). Use only real app screens named in the kit. English first, then Hebrew.
 Same rules: no invented numbers, no prices, Match Score is an estimate, no ATS promises, no em dashes. Show me the final script; I answer "Approved" or "Needs more work".
 ```
@@ -230,7 +231,6 @@ List: bio text, link in bio, contact info shown, last post date. Flag any person
 | iOS #225 v3 screenshots + App Preview (117 files, conflicting) | The Hebrew listing test (G1 + #258). Redo captions from the approved listing, then refresh the PR |
 | Web #200-#202 Paddle web checkout | Web demand. With 0 purchases on iOS, a second checkout adds nothing yet |
 | Web #209 open the iOS app after password reset | A reset complaint or a measured reset drop-off |
-| `EXPORT_CREDITS_ENABLED` on | 4 weeks of Hebrew listing test arrivals (founder decision, item 4 above) |
 | Paid ads | Off per the Muse kit; revisit after the listing test reads |
 | Naming or comparing ChatGPT in content | Founder decision, marked pending in the Muse kit |
 | Wave 3 agent guardrails (Stop hook, verify skill) | Due about 2026-12-27 per `tasks/progress.md` |
