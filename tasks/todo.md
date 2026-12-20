@@ -1,3 +1,8 @@
+# 2026-12-20: Account deletion, draft #218
+
+- [x] Cover deep and paginated storage, account isolation and incomplete cleanup before deleting account data.
+- [ ] Confirm the fast script passes in a shell with CoreSimulator access and obtain two independent AI reviews before founder merge.
+
 # 2026-12-03 Resumely 1.6.3 (44), account isolation
 
 - [x] Reproduce cross-account state with tests for a direct switch, a cold launch with an old cache, and a delayed response.
@@ -159,5 +164,14 @@ Plan: fix the three open review findings with a failing test first, then prepare
 - [x] `docs/qa/2026-10-31-pricing-map.md`, `founder-xcode-run.md`, `sandbox-matrix.md`, `ios-go-no-go.md`.
 - [x] 1.6.0 version bump, local only, no archive.
 - [x] Full test suite and Release build, skipped tests named.
+
+# 2026-10-26: Deleting an account removes the résumé files too
+
+Guest checks already expire after 7 days. An account keeps its résumé text, job text and saved résumés until the user deletes the account. Delete Account already removed the database rows and left the uploaded files in storage.
+
+- [x] Delete Account removes files in resume-uploads, resume-exports and applications before it removes the rows.
+- [x] The wipe list includes saved résumés, job text, résumé text and the AI consent record.
+- [x] Tests for the retention rules and the file paths.
+- [ ] Deploy `delete_account` is a separate step. This pull request does not deploy it.
 
 Older entries: [tasks/archive/todo-to-2026-10-29.md](archive/todo-to-2026-10-29.md).
