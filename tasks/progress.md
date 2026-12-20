@@ -3,7 +3,7 @@
 Current Phase: 1.6.3 live (App Store lookup 2026-12-16). Wave 2 follow-up: #260 P2 review finding.
 Active Story: check.sh passes -testLanguage en -testRegion US and clears a saved app language before xcodebuild test.
 Blockers: none. Review PASS WITH NOTES; OS-less destination now picks the newest runtime.
-Last Validation: 2026-12-20 planted app_selected_language=he on iPhone 17 (26.5); check.sh cleared it, 776 tests, 0 failures, 173s.
+Last Validation: 2026-12-20 planted he in the app container plist on iPhone 17 (26.5); check.sh cleared it, 776 tests, 0 failures.
 Next Recommended Story: Wave 3 in a week: Stop hook that runs check.sh, verify skill, sandbox trial.
 Last Updated: 2026-12-20
 

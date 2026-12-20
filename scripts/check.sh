@@ -62,7 +62,15 @@ if matches:
 ' "$name" "$os" 2>/dev/null || true)
   [ -n "$udid" ] || return 0
   xcrun simctl boot "$udid" >/dev/null 2>&1 || true
-  if xcrun simctl spawn "$udid" defaults delete "$BUNDLE_ID" app_selected_language >/dev/null 2>&1; then
+  # The app keeps its language in its own container plist, not in the simulator user's
+  # bundle-ID domain (tasks/lessons.md, 2026-10-19). Clear it with the app terminated.
+  local container plist
+  container=$(xcrun simctl get_app_container "$udid" "$BUNDLE_ID" data 2>/dev/null || true)
+  [ -n "$container" ] || return 0   # app not installed: no saved language
+  plist="$container/Library/Preferences/$BUNDLE_ID.plist"
+  [ -f "$plist" ] || return 0
+  xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
+  if xcrun simctl spawn "$udid" defaults delete "$plist" app_selected_language >/dev/null 2>&1; then
     echo "Cleared a saved app language on $name ($udid)."
   fi
 }
