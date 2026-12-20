@@ -25,6 +25,7 @@ done
 PROJECT="ResumeBuilder IOS APP.xcodeproj"
 SCHEME="ResumeBuilder IOS APP"
 DESTINATION="${CHECK_DESTINATION:-platform=iOS Simulator,name=iPhone 17,OS=26.5}"
+BUNDLE_ID="Resumebuilder-IOS.ResumeBuilder-IOS-APP"
 LOG_DIR="${TMPDIR:-/tmp}/resumely-ios-check"
 mkdir -p "$LOG_DIR"
 
@@ -35,6 +36,44 @@ if [ ! -f Secrets.xcconfig ]; then
 fi
 
 step() { printf '\n==> %s\n' "$1"; }
+
+# The tests assert English copy. A Hebrew simulator, or a language the app saved after a
+# --smoke-he run, makes them fail with no code change (tasks/lessons.md, 2026-11-12).
+# -testLanguage covers the device language; the saved app language beats it, so clear it.
+clear_saved_language() {
+  local name os udid
+  name=$(printf '%s' "$DESTINATION" | sed -n 's/.*name=\([^,]*\).*/\1/p')
+  os=$(printf '%s' "$DESTINATION" | sed -n 's/.*OS=\([^,]*\).*/\1/p')
+  [ -n "$name" ] || return 0
+  udid=$(xcrun simctl list devices available -j 2>/dev/null | python3 -c '
+import json, sys
+name, os_ = sys.argv[1], sys.argv[2]
+matches = []
+for runtime, devices in json.load(sys.stdin)["devices"].items():
+    if "iOS-" not in runtime:
+        continue
+    version = runtime.rsplit("iOS-", 1)[-1].replace("-", ".")
+    if os_ and version != os_:
+        continue
+    key = tuple(int(p) for p in version.split(".") if p.isdigit())
+    matches += [(key, d["udid"]) for d in devices if d["name"] == name]
+if matches:
+    print(max(matches)[1])  # no OS= given: the newest runtime, as xcodebuild picks
+' "$name" "$os" 2>/dev/null || true)
+  [ -n "$udid" ] || return 0
+  xcrun simctl boot "$udid" >/dev/null 2>&1 || true
+  # The app keeps its language in its own container plist, not in the simulator user's
+  # bundle-ID domain (tasks/lessons.md, 2026-10-19). Clear it with the app terminated.
+  local container plist
+  container=$(xcrun simctl get_app_container "$udid" "$BUNDLE_ID" data 2>/dev/null || true)
+  [ -n "$container" ] || return 0   # app not installed: no saved language
+  plist="$container/Library/Preferences/$BUNDLE_ID.plist"
+  [ -f "$plist" ] || return 0
+  xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
+  if xcrun simctl spawn "$udid" defaults delete "$plist" app_selected_language >/dev/null 2>&1; then
+    echo "Cleared a saved app language on $name ($udid)."
+  fi
+}
 start=$(date +%s)
 
 step "Script tests (python3 -m unittest, scripts/test_*.py)"
@@ -46,10 +85,11 @@ if [ "$fast" -eq 1 ]; then
     -destination 'generic/platform=iOS Simulator' \
     -quiet build-for-testing
 else
-  step "Unit tests (xcodebuild test, $DESTINATION)"
+  step "Unit tests (xcodebuild test, English, $DESTINATION)"
+  clear_saved_language
   log="$LOG_DIR/xcodebuild-test.log"
   if ! xcodebuild -project "$PROJECT" -scheme "$SCHEME" \
-      -destination "$DESTINATION" test >"$log" 2>&1; then
+      -destination "$DESTINATION" -testLanguage en -testRegion US test >"$log" 2>&1; then
     grep -E "error:|Failing tests:|^\s+[A-Za-z]+Tests\.|Executed [0-9]+ tests|TEST FAILED|pointer being freed" "$log" | tail -40 || true
     if grep -q "pointer being freed was not allocated" "$log"; then
       echo "Note: the test host hit the known malloc teardown crash (tasks/lessons.md)." >&2
