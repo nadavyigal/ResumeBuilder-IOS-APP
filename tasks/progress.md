@@ -1,3 +1,12 @@
+# 2026-12-20: Resumely agent work list (Codex, Grok, Muse)
+
+Current Phase: 1.6.3 live (App Store lookup 2026-12-20). Web #227 GPT-6 defaults merged and deployed.
+Active Story: tasks/2026-12-20-agent-worklist.md, docs PR: founder items, Codex C1-C5, Grok G1-G3, Muse M1-M4.
+Blockers: Vercel production OPENAI_MODEL_* values unverified (founder check before 2027-01-14).
+Last Validation: 2026-12-20 gh pr list both repos, App Store lookup, web main grep: no retired model default in src/.
+Next Recommended Story: Codex C1 retired-model guard test (web); founder picks the Hebrew listing test (#258).
+Last Updated: 2026-12-20
+
 # 2026-12-20: check.sh runs the suite in English
 
 Current Phase: 1.6.3 live (App Store lookup 2026-12-16). Wave 2 follow-up: #260 P2 review finding.
