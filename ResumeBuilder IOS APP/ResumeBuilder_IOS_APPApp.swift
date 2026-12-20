@@ -5,6 +5,11 @@ struct ResumeBuilder_IOS_APPApp: App {
     @State private var appState = AppState()
     @State private var localization = LocalizationManager.shared
 
+    init() {
+        // Before any event of this launch creates an analytics id.
+        OnboardingStartedOnce.markExistingInstall()
+    }
+
     var body: some Scene {
         WindowGroup {
 #if DEBUG
@@ -13,6 +18,12 @@ struct ResumeBuilder_IOS_APPApp: App {
             // Follows the existing --smoke-* launch-argument convention.
             if ProcessInfo.processInfo.arguments.contains("--smoke-diagnosis") {
                 DiagnosisSmokeHarness()
+                    .environment(localization)
+                    .environment(\.locale, localization.locale)
+                    .environment(\.layoutDirection, localization.layoutDirection)
+                    .preferredColorScheme(.dark)
+            } else if ProcessInfo.processInfo.arguments.contains("--smoke-optimized") {
+                OptimizedResumeSmokeHarness()
                     .environment(localization)
                     .environment(\.locale, localization.locale)
                     .environment(\.layoutDirection, localization.layoutDirection)

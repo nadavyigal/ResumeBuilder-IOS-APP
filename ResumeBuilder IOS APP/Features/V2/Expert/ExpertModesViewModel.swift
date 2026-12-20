@@ -346,7 +346,7 @@ extension ExpertWorkflowType {
     var cardDescription: String {
         switch self {
         case .fullResumeRewrite:
-            return NSLocalizedString("Role-fit rewrite with ATS-friendly structure.", comment: "")
+            return NSLocalizedString("Rewrites your résumé for one job, with clear headings.", comment: "")
         case .achievementQuantifier:
             return NSLocalizedString("Upgrade bullets with measurable outcomes.", comment: "")
         case .atsOptimizationReport:
@@ -380,7 +380,7 @@ extension ExpertWorkflowType {
     var purposeText: String {
         switch self {
         case .fullResumeRewrite:
-            return NSLocalizedString("Rewrites the entire resume to match the job description with ATS-friendly structure and role-fit language.", comment: "")
+            return cardDescription
         case .achievementQuantifier:
             return NSLocalizedString("Upgrades experience bullets with measurable outcomes. Add concrete metrics in Expert Input for better rewrites.", comment: "")
         case .atsOptimizationReport:

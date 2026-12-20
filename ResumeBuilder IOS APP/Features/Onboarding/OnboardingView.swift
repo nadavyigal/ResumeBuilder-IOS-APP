@@ -2,10 +2,12 @@ import SwiftUI
 import AuthenticationServices
 
 struct OnboardingView: View {
+    @Environment(\.dismiss) private var dismiss
     @Bindable var viewModel: OnboardingViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var localization: LocalizationManager { .shared }
     @FocusState private var focusedField: CredentialField?
+    @State private var forgotPasswordViewModel: ForgotPasswordViewModel?
 
     private enum CredentialField: Hashable {
         case email
@@ -104,6 +106,18 @@ struct OnboardingView: View {
                             .padding(AppSpacing.lg)
                             .glassCard(cornerRadius: AppRadii.md)
 
+                        if !viewModel.isSignUp {
+                            Button {
+                                forgotPasswordViewModel = ForgotPasswordViewModel(email: viewModel.email)
+                            } label: {
+                                Text("Forgot password?")
+                                    .font(.appCaption)
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(AppColors.gradientMid)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+
                         GradientButton(
                             title: viewModel.isSignUp ? "Create Account" : "Sign In",
                             isLoading: viewModel.isLoading
@@ -165,6 +179,14 @@ struct OnboardingView: View {
             .scrollDismissesKeyboard(.interactively)
             .screenBackground(showRadialGlow: true)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+            .sheet(item: $forgotPasswordViewModel) { model in
+                ForgotPasswordView(viewModel: model)
+            }
         }
     }
 }

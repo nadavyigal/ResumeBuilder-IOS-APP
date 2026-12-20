@@ -7,6 +7,7 @@ struct HomeTabView: View {
     @Environment(LocalizationManager.self) private var localization
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var scaledCompactTextSize: CGFloat = 10
     @Bindable var viewModel: TailorViewModel
     var onSwitchTab: (ResumlyTab) -> Void = { _ in }
     var onShowOptimizedPreview: (String) -> Void = { _ in }
@@ -22,7 +23,9 @@ struct HomeTabView: View {
     @State private var libraryViewModel = ResumeLibraryViewModel()
     @State private var isImporterFlowActive = false
     @State private var appeared = false
+    @State private var hasShortViewport = false
     @State private var didTrackUploadCTASeen = false
+    @State private var didTrackJobInputSeen = false
     @State private var didTrackJobAdded = false
     @State private var jobInputValidationTrackingPolicy = JobInputValidationTrackingPolicy()
     @State private var isApplyingReview = false
@@ -43,6 +46,10 @@ struct HomeTabView: View {
     #if DEBUG
     @State private var isSmokeCheckScreenShown = false
     #endif
+    @State private var showSampleCV = false
+    /// "Now try with your CV" opens the picker once the sample sheet is gone.
+    @State private var openPickerAfterSample = false
+    @State private var showLinkedInHow = false
     @FocusState private var focusedJobField: JobField?
 
     /// Extracted from `body` purely for the Swift type-checker, which stopped
@@ -82,7 +89,7 @@ struct HomeTabView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
                     .foregroundStyle(.white)
-                    .background(Theme.brandGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(AppGradients.cta, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
@@ -108,13 +115,15 @@ struct HomeTabView: View {
                                 // Optimized tab can find it (WP-45 D7).
                                 FitBaselineStore.shared.carryForward(
                                     from: viewModel.uploadResponse?.resumeId,
-                                    to: optimizationId
+                                    to: optimizationId,
+                                    currentJobKey: FitBaselineStore.jobKey(for: JobInputPolicy.evaluate(description: viewModel.jobDescription, urlString: viewModel.jobDescriptionURL, destination: .publicCheck))
                                 )
                                 FitBaselineStore.shared.carryForward(
                                     from: reviewId,
                                     to: optimizationId
                                 )
                                 appState.latestOptimizationId = optimizationId
+                                viewModel.recordAcceptedCheck(reviewId: reviewId, optimizationId: optimizationId)
                                 appState.rememberJobURL(viewModel.jobDescriptionURL, for: optimizationId)
                                 viewModel.pendingSaveResumeId = optimizationId
                                 journeyRoute = nil
@@ -191,6 +200,16 @@ struct HomeTabView: View {
         case description
     }
 
+    private var usesCompactStart: Bool {
+        !hasSelectedResume && (hasShortViewport || dynamicTypeSize.isAccessibilitySize)
+    }
+
+    private var usesCompactAccessibilityStart: Bool {
+        usesCompactStart && dynamicTypeSize.isAccessibilitySize
+    }
+
+    private var compactTextSize: CGFloat { max(17, scaledCompactTextSize) }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -207,21 +226,7 @@ struct HomeTabView: View {
                 ScrollViewReader { scrollProxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
-                            pageHeader
-                                .opacity(appeared ? 1 : 0)
-                                .offset(y: appeared ? 0 : 12)
-
-                            progressPath
-                                .opacity(appeared ? 1 : 0)
-
-                            // A returning user's last résumé, offered only until they
-                            // pick a new file; after that it competes with the next step.
-                            if !hasSelectedResume,
-                               activationState == .optimizedReady || activationState == .exportComplete {
-                                optimizedReadyCard
-                            }
-
-                            uploadHero
+                            startContent
 
                             if viewModel.selectedResumeName?.isEmpty != false,
                                appState.isAuthenticated,
@@ -244,6 +249,7 @@ struct HomeTabView: View {
                             if hasSelectedResume {
                                 jobInputCard
                                     .id(ScrollAnchor.jobInput)
+                                    .onAppear(perform: trackJobInputSeenIfNeeded)
                             }
 
                             if viewModel.errorMessage != nil, viewModel.uploadFailureReason == nil, viewModel.isConnectionError {
@@ -257,6 +263,12 @@ struct HomeTabView: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 8)
                         .padding(.bottom, 24)
+                    }
+                    .onGeometryChange(for: Bool.self) { geometry in
+                        // Portrait SE still uses the regular vertical size class.
+                        geometry.size.height < 680
+                    } action: { isShort in
+                        hasShortViewport = isShort
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -280,12 +292,14 @@ struct HomeTabView: View {
             }
             .navigationBarHidden(true)
             .onAppear {
+                OnboardingStartedOnce.trackIfFirst(entry: appState.pendingSharedJobURL == nil ? "home" : "shared_job")
                 viewModel.useSharedJobURLIfNeeded(from: appState)
                 if viewModel.jobDescriptionURL.isEmpty, !viewModel.jobDescription.isEmpty {
                     jobInputMode = .description
                 }
                 #if DEBUG
                 applySmokeJobInputIfRequested()
+                applySmokeSheetsIfRequested()
                 #endif
                 if reduceMotion {
                     appeared = true
@@ -297,6 +311,17 @@ struct HomeTabView: View {
                 NavigationStack {
                     OnboardingView(viewModel: OnboardingViewModel(appState: appState))
                 }
+            }
+            .sheet(isPresented: $showSampleCV, onDismiss: {
+                if openPickerAfterSample {
+                    openPickerAfterSample = false
+                    openUploadPicker()
+                }
+            }) {
+                SampleCVSheet(onTryYours: { openPickerAfterSample = true })
+            }
+            .sheet(isPresented: $showLinkedInHow) {
+                LinkedInHowSheet()
             }
             .sheet(isPresented: $showFitCheck) {
                 NavigationStack {
@@ -566,6 +591,15 @@ struct HomeTabView: View {
         AnalyticsService.shared.track(.resumeUploadCTASeen(source: "home"))
     }
 
+    private func trackJobInputSeenIfNeeded() {
+        guard !didTrackJobInputSeen else { return }
+        didTrackJobInputSeen = true
+        AnalyticsService.shared.track(.jobInputSeen(
+            source: "home",
+            mode: jobInputMode == .link ? "link" : "description"
+        ))
+    }
+
     private func runAnalysis() async {
         // `canOptimize`, not `isAuthenticated`: an anonymous session carries a
         // real auth.uid() and satisfies the pipeline's auth check and every RLS
@@ -590,6 +624,10 @@ struct HomeTabView: View {
                     scoreBucket: AnalyticsEvent.scoreBucket(for: score),
                     hasURL: evaluation.hasURLInput,
                     hasPaste: evaluation.hasDescriptionInput
+                ))
+                AnalyticsService.shared.track(.matchScoreViewed(
+                    source: "own",
+                    scoreBucket: AnalyticsEvent.scoreBucket(for: score)
                 ))
             }
         }
@@ -717,10 +755,12 @@ struct HomeTabView: View {
             persist: { optimizationId in
                 FitBaselineStore.shared.carryForward(
                     from: viewModel.uploadResponse?.resumeId,
-                    to: optimizationId
+                    to: optimizationId,
+                    currentJobKey: FitBaselineStore.jobKey(for: JobInputPolicy.evaluate(description: viewModel.jobDescription, urlString: viewModel.jobDescriptionURL, destination: .publicCheck))
                 )
                 FitBaselineStore.shared.carryForward(from: reviewId, to: optimizationId)
                 appState.latestOptimizationId = optimizationId
+                viewModel.recordAcceptedCheck(reviewId: reviewId, optimizationId: optimizationId)
                 appState.rememberJobURL(viewModel.jobDescriptionURL, for: optimizationId)
                 viewModel.pendingSaveResumeId = optimizationId
                 journeyRoute = nil
@@ -735,12 +775,21 @@ struct HomeTabView: View {
         await viewModel.optimize(appState: appState)
         // Cancelled on the check screen: stay on Home, open nothing.
         guard !Task.isCancelled else { return }
+
+        // Same résumé and job as a check the user already accepted: open that
+        // résumé. Accepting the review again would mint a second optimization.
+        if let reused = viewModel.reusedOptimizationId {
+            appState.latestOptimizationId = reused
+            onShowOptimizedPreview(reused)
+            return
+        }
         // The free check recorded its score against the resume id; every screen
         // from here on is keyed by the optimization. Join them, or the floor is
         // recorded and never found (WP-45 D7).
         FitBaselineStore.shared.carryForward(
             from: viewModel.uploadResponse?.resumeId,
-            to: viewModel.optimizationId ?? viewModel.reviewId
+            to: viewModel.optimizationId ?? viewModel.reviewId,
+            currentJobKey: FitBaselineStore.jobKey(for: JobInputPolicy.evaluate(description: viewModel.jobDescription, urlString: viewModel.jobDescriptionURL, destination: .publicCheck))
         )
 
         let next = HomeJourneyNextStep.after(
@@ -787,32 +836,77 @@ struct HomeTabView: View {
 
     // MARK: - Header & activation
 
+    @ViewBuilder
+    private var startContent: some View {
+        if usesCompactAccessibilityStart {
+            matchIntroduction
+            uploadHero
+            headerControls
+            progressPath
+            otherStarts
+            returningResume
+        } else if usesCompactStart {
+            pageHeader
+            returningResume
+            uploadHero
+            progressPath
+                .opacity(appeared ? 1 : 0)
+            otherStarts
+        } else {
+            pageHeader
+            progressPath
+                .opacity(appeared ? 1 : 0)
+            returningResume
+            uploadHero
+            if !hasSelectedResume {
+                otherStarts
+            }
+        }
+    }
+
     private var pageHeader: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    getStartedBadge
-                    Spacer()
-                    languageSwitcher
+            headerControls
+            matchIntroduction
+        }
+    }
+
+    @ViewBuilder
+    private var headerControls: some View {
+        if usesCompactAccessibilityStart {
+            languageSwitcher
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        getStartedBadge
+                        Spacer()
+                        languageSwitcher
+                    }
+
+                    VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                        getStartedBadge
+                        languageSwitcher
+                    }
                 }
 
-                VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                    getStartedBadge
-                    languageSwitcher
-                }
+                stepLabel
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppColors.textTertiary)
             }
+        }
+    }
 
-            stepLabel
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppColors.textTertiary)
-
-            Text("See your résumé like a recruiter does")
-                .font(.system(size: 34, weight: .black, design: .rounded))
+    private var matchIntroduction: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("See how your résumé fits a job.")
+                .font(.system(size: usesCompactAccessibilityStart ? compactTextSize : 20, weight: .bold, design: .rounded))
+                .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(AppColors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text("Upload, match to a job, and get your first diagnosis in under 2 minutes.")
-                .font(.subheadline)
+            Text("Your Match Score is an estimate.")
+                .font(usesCompactAccessibilityStart ? .system(size: compactTextSize) : .subheadline)
                 .foregroundStyle(AppColors.textSecondary)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -876,7 +970,7 @@ struct HomeTabView: View {
                 )
                 .foregroundStyle(isSelected ? Color.white : AppColors.textSecondary)
                 .background(
-                    isSelected ? AnyShapeStyle(AppGradients.primary) : AnyShapeStyle(Color.clear),
+                    isSelected ? AnyShapeStyle(AppGradients.cta) : AnyShapeStyle(Color.clear),
                     in: Capsule()
                 )
                 // Keep the compact pill visual, but give the control the full
@@ -911,11 +1005,17 @@ struct HomeTabView: View {
         .accessibilityLabel("Progress path. Upload, add job, match.")
     }
 
+    private func progressMarkerFill(isActive: Bool, isComplete: Bool) -> AnyShapeStyle {
+        if isComplete { return AnyShapeStyle(AppGradients.primary) }
+        if isActive { return AnyShapeStyle(AppGradients.cta) }
+        return AnyShapeStyle(AppColors.glassTint)
+    }
+
     private func progressRow(index: Int, title: LocalizedStringKey, isActive: Bool, isComplete: Bool) -> some View {
         HStack(spacing: AppSpacing.md) {
             ZStack {
                 Circle()
-                    .fill(isComplete || isActive ? AnyShapeStyle(AppGradients.primary) : AnyShapeStyle(AppColors.glassTint))
+                    .fill(progressMarkerFill(isActive: isActive, isComplete: isComplete))
                     .frame(width: 44, height: 44)
                 if isComplete {
                     Image(systemName: "checkmark")
@@ -943,7 +1043,7 @@ struct HomeTabView: View {
         VStack(spacing: 6) {
             ZStack {
                 Circle()
-                    .fill(isComplete || isActive ? AnyShapeStyle(AppGradients.primary) : AnyShapeStyle(AppColors.glassTint))
+                    .fill(progressMarkerFill(isActive: isActive, isComplete: isComplete))
                     .frame(width: 25, height: 25)
 
                 if isComplete {
@@ -982,95 +1082,169 @@ struct HomeTabView: View {
     }
 
     private var uploadHero: some View {
-        Button(action: openUploadPicker) {
-            VStack(spacing: 0) {
-                VStack(spacing: AppSpacing.md) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(AppGradients.primary)
-                            .frame(width: 58, height: 58)
-                            .shadow(color: AppColors.accentSky.opacity(reduceMotion ? 0.32 : 0.55), radius: reduceMotion ? 14 : 22, y: 8)
-
-                        Image(systemName: viewModel.selectedResumeName?.isEmpty == false ? "checkmark" : "square.and.arrow.up")
-                            .font(.system(size: 25, weight: .bold))
-                            .foregroundStyle(.white)
+        VStack(spacing: 0) {
+            Button(action: openUploadPicker) {
+                VStack(spacing: 0) {
+                    uploadPanel
+                    if !usesCompactStart {
+                        uploadLocations
                     }
-
-                    VStack(spacing: 5) {
-                        Text(viewModel.selectedResumeName?.isEmpty == false ? "Résumé selected" : "Upload your résumé")
-                            .font(.title3.weight(.black))
-                            .foregroundStyle(AppColors.textPrimary)
-
-                        Group {
-                            if let name = viewModel.selectedResumeName, !name.isEmpty {
-                                Text(name)
-                            } else {
-                                Text(UploadCardCopy.subtitle)
-                            }
-                        }
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(viewModel.selectedResumeName?.isEmpty == false ? AppColors.accentSky : AppColors.textSecondary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
-                    }
-
-                    HStack(spacing: AppSpacing.sm) {
-                        Image(systemName: "folder.fill")
-                        Text(viewModel.selectedResumeName?.isEmpty == false ? "Choose a different file" : "Choose a file")
-                            .fontWeight(.bold)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .foregroundStyle(.white)
-                    .background(AppGradients.primary, in: RoundedRectangle(cornerRadius: Theme.radiusButton, style: .continuous))
                 }
-                .padding(18)
-                .frame(maxWidth: .infinity)
-                .background(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .fill(
-                            RadialGradient(
-                                colors: [AppColors.accentSky.opacity(0.12), .clear],
-                                center: .top,
-                                startRadius: 0,
-                                endRadius: 220
-                            )
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [7, 5]))
-                        .foregroundStyle(AppColors.accentSky.opacity(0.42))
-                )
-
-                HStack(spacing: AppSpacing.sm) {
-                    Image(systemName: "folder")
-                    Text("Files")
-                    Text("·").foregroundStyle(Color.white.opacity(0.25))
-                    Text("iCloud Drive")
-                    Text("·").foregroundStyle(Color.white.opacity(0.25))
-                    Text("Downloads")
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppColors.accentSky)
-                .padding(.vertical, 12)
-                .accessibilityHidden(true)
             }
-            .padding(7)
-            .background(AppColors.glassTint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(AppColors.glassStroke, lineWidth: 1)
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                hasSelectedResume ? UploadCardCopy.selectedAccessibilityLabel : UploadCardCopy.uploadAccessibilityLabel
             )
-            .shadow(color: AppColors.accentSky.opacity(0.22), radius: 28, y: 12)
+            .onAppear(perform: trackUploadCTASeenIfNeeded)
+
+            if usesCompactStart {
+                sampleCVButton
+            }
+
+            if usesCompactAccessibilityStart {
+                Text(UploadCardCopy.subtitle)
+                    .font(.system(size: compactTextSize, weight: .medium))
+                    .foregroundStyle(AppColors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, AppSpacing.sm)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(7)
+        .background(AppColors.glassTint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(AppColors.glassStroke, lineWidth: 1)
+        )
+        .shadow(color: AppColors.accentSky.opacity(0.22), radius: 28, y: 12)
+    }
+
+    private var uploadPanel: some View {
+        VStack(spacing: AppSpacing.md) {
+            if !usesCompactAccessibilityStart {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(AppGradients.primary)
+                        .frame(width: 58, height: 58)
+                        .shadow(color: AppColors.accentSky.opacity(reduceMotion ? 0.32 : 0.55), radius: reduceMotion ? 14 : 22, y: 8)
+
+                    Image(systemName: viewModel.selectedResumeName?.isEmpty == false ? "checkmark" : "square.and.arrow.up")
+                        .font(.system(size: 25, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            }
+
+            VStack(spacing: 5) {
+                Text(viewModel.selectedResumeName?.isEmpty == false ? "Résumé selected" : "Upload your résumé")
+                    .font(usesCompactAccessibilityStart ? .system(size: compactTextSize, weight: .bold) : .title3.weight(.black))
+                    .foregroundStyle(AppColors.textPrimary)
+
+                if !usesCompactAccessibilityStart {
+                    Group {
+                        if let name = viewModel.selectedResumeName, !name.isEmpty {
+                            Text(name)
+                        } else {
+                            Text(UploadCardCopy.subtitle)
+                        }
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(hasSelectedResume ? AppColors.accentSky : AppColors.textSecondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.center)
+                }
+            }
+
+            HStack(spacing: AppSpacing.sm) {
+                Image(systemName: "folder.fill")
+                Text(viewModel.selectedResumeName?.isEmpty == false ? "Choose a different file" : "Choose a file")
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(usesCompactAccessibilityStart ? .system(size: compactTextSize) : .body)
+            .fontWeight(.bold)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .frame(minHeight: 52)
+            .foregroundStyle(.white)
+            .background(AppGradients.cta, in: RoundedRectangle(cornerRadius: Theme.radiusButton, style: .continuous))
+        }
+        .padding(usesCompactStart ? 14 : 18)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .fill(
+                    RadialGradient(
+                        colors: [AppColors.accentSky.opacity(0.12), .clear],
+                        center: .top,
+                        startRadius: 0,
+                        endRadius: 220
+                    )
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [7, 5]))
+                .foregroundStyle(AppColors.accentSky.opacity(0.42))
+        )
+    }
+
+    private var uploadLocations: some View {
+        HStack(spacing: AppSpacing.sm) {
+            Image(systemName: "folder")
+            Text("Files")
+            Text("·").foregroundStyle(Color.white.opacity(0.25))
+            Text("iCloud Drive")
+            Text("·").foregroundStyle(Color.white.opacity(0.25))
+            Text("Downloads")
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(AppColors.accentSky)
+        .padding(.vertical, 12)
+        .accessibilityHidden(true)
+    }
+
+    private var sampleCVButton: some View {
+        Button { showSampleCV = true } label: {
+            Label(SampleCVCopy.start, systemImage: "sparkles")
+                .font(usesCompactAccessibilityStart ? .system(size: compactTextSize, weight: .bold) : .subheadline.weight(.bold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(usesCompactStart ? AppColors.accentSky : AppColors.textPrimary)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .contentShape(Rectangle())
+                .background {
+                    if !usesCompactStart {
+                        Color.clear.glassCard(cornerRadius: AppRadii.md)
+                    }
+                }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(
-            viewModel.selectedResumeName?.isEmpty == false
-                ? UploadCardCopy.selectedAccessibilityLabel
-                : UploadCardCopy.uploadAccessibilityLabel
-        )
-        .onAppear(perform: trackUploadCTASeenIfNeeded)
+        .accessibilityIdentifier("home.sampleCV")
+    }
+
+    private var otherStarts: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            if !usesCompactStart {
+                sampleCVButton
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xs) {
+                Text(LinkedInHintCopy.hint)
+                    .font(.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { showLinkedInHow = true } label: {
+                    Text(LinkedInHintCopy.how)
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(AppColors.accentSky)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("home.linkedinHow")
+            }
+        }
     }
 
     private var motivationStrip: some View {
@@ -1112,6 +1286,13 @@ struct HomeTabView: View {
         .accessibilityElement(children: .combine)
     }
 
+    @ViewBuilder
+    private var returningResume: some View {
+        if !hasSelectedResume, activationState == .optimizedReady || activationState == .exportComplete {
+            optimizedReadyCard
+        }
+    }
+
     private var optimizedReadyCard: some View {
         VStack(spacing: 12) {
             Button {
@@ -1147,7 +1328,7 @@ struct HomeTabView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: - Shared step UI (mirrors TailorView)
+    // MARK: - Shared step UI
 
     private var libraryButton: some View {
         Button {
@@ -1503,6 +1684,16 @@ struct HomeTabView: View {
             isSmokeCheckScreenShown = true
         }
     }
+
+    /// `--smoke-sample-cv` and `--smoke-linkedin-how` open those sheets on
+    /// Home so they can be screenshotted (add `--smoke-he` for Hebrew).
+    private func applySmokeSheetsIfRequested() {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--smoke-he") { localization.setLanguage(.hebrew) }
+        if arguments.contains("--smoke-en") { localization.setLanguage(.english) }
+        if arguments.contains("--smoke-sample-cv") { showSampleCV = true }
+        if arguments.contains("--smoke-linkedin-how") { showLinkedInHow = true }
+    }
     #endif
 
     // MARK: - Check screen
@@ -1638,7 +1829,7 @@ struct HomeTabView: View {
                 .foregroundStyle(canRun ? Color.white : Theme.textTertiary)
                 .background(
                     canRun && !isCheckRunning
-                        ? AnyShapeStyle(Theme.brandGradient)
+                        ? AnyShapeStyle(AppGradients.cta)
                         : AnyShapeStyle(Color.white.opacity(0.07)),
                     in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                 )

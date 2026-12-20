@@ -64,10 +64,45 @@ enum OptimizationRecoveryState: Sendable, Equatable {
 @Observable
 @MainActor
 final class AppState {
-    var session: AuthSession?
+    private var storedSession: AuthSession?
+    @ObservationIgnored private var sessionGeneration: UInt64 = 0
+    // Remounts account-owned navigation and view models when leaving an account.
+    private(set) var accountContentGeneration = 0
+
+    /// Explicit session installation is a new sign-in boundary, even when
+    /// the same account and credentials are installed after signing out.
+    var session: AuthSession? {
+        get { storedSession }
+        set {
+            sessionGeneration &+= 1
+            refreshTask?.cancel()
+            refreshTask = nil
+            let previousSession = storedSession
+            storedSession = newValue
+            if let previousSession, previousSession.userId != newValue?.userId {
+                clearAccountContent()
+                if previousSession.isAccountSession {
+                    accountContentGeneration &+= 1
+                }
+            }
+        }
+    }
     var pendingSharedJobURL: URL?
+    /// Bumped by `resumebuilder://signin` (the web reset page's "Open the
+    /// Resumely app" button) while signed out. The tab view switches to Me and
+    /// Me opens its sign-in sheet. A counter, not a flag, so neither view has to
+    /// clear it before the other has seen it.
+    private(set) var signInRequestCount = 0
     var anonymousATSSessionId: String?
     var creditsBalance: Int = 0
+    @ObservationIgnored private var creditsReadGeneration: UInt64 = 0
+    /// Pro as the server last reported it; nil before the first read or
+    /// signed out.
+    var subscription: SubscriptionStatus?
+    /// The credits read started by the last export that spent something. The
+    /// unlock reply has no Pro fair-use count, so the plan is read again
+    /// without holding up the file. Kept so tests can wait for it.
+    @ObservationIgnored var creditsRefreshAfterExport: Task<Void, Never>?
     var resumeSectionsNeedRefresh: Bool = false
     var resumePreviewRefreshToken: Int = 0
     var applicationsRefreshToken: Int = 0
@@ -115,15 +150,15 @@ final class AppState {
             if didChange, latestOptimization?.id != normalized {
                 latestOptimization = nil
             }
-            if let normalized {
-                UserDefaults.standard.set(normalized, forKey: Self.latestOptimizationKey)
+            if let normalized, let owner = session?.userId {
+                UserDefaults.standard.set(["id": normalized, "owner": owner], forKey: Self.latestOptimizationKey)
             } else {
                 UserDefaults.standard.removeObject(forKey: Self.latestOptimizationKey)
             }
         }
     }
 
-    let apiClient = RuntimeServices.sharedAPIClient
+    let apiClient: APIClient
     private let optimizationHistoryService: any OptimizationHistoryServiceProtocol
     private let authClient: any AuthClient
     private let consentCenter: AIConsentCenter
@@ -133,11 +168,17 @@ final class AppState {
     init(
         optimizationHistoryService: any OptimizationHistoryServiceProtocol = OptimizationHistoryService(),
         authClient: any AuthClient = AuthService.shared,
-        consentCenter: AIConsentCenter = .shared
+        consentCenter: AIConsentCenter = .shared,
+        apiClient: APIClient = RuntimeServices.sharedAPIClient
     ) {
+        self.apiClient = apiClient
         self.optimizationHistoryService = optimizationHistoryService
         self.authClient = authClient
         self.consentCenter = consentCenter
+        consentCenter.serverRecorder = { [weak self] store in
+            guard let self else { return false }
+            return await self.recordAIConsentGrant(store)
+        }
     }
 
     /// Whether the user has a **real account**.
@@ -189,7 +230,14 @@ final class AppState {
             }
         }
         anonymousATSSessionId = UserDefaults.standard.string(forKey: anonymousSessionKey)
-        latestOptimizationId = UserDefaults.standard.string(forKey: Self.latestOptimizationKey)
+        // Legacy bare IDs have no verified owner. Recover those from account
+        // history instead of exposing them while the history request is pending.
+        let savedOptimization = UserDefaults.standard.dictionary(forKey: Self.latestOptimizationKey)
+        if let owner = session?.userId, savedOptimization?["owner"] as? String == owner {
+            latestOptimizationId = savedOptimization?["id"] as? String
+        } else {
+            latestOptimizationId = nil
+        }
         exportCompletion = Self.loadExportCompletion()
         optimizationJobURLs = Self.loadOptimizationJobURLs()
         optimizationReviewIds = Self.loadOptimizationReviewIds()
@@ -206,6 +254,9 @@ final class AppState {
         }
         await reconcileLatestOptimization()
         hasBootstrappedSession = true
+        // Best-effort and after the launch gate: a slow consent endpoint must
+        // not hold the spinner (Codex on 18eadd3). It retries on the next send.
+        Task { await consentCenter.flushServerRecordIfNeeded() }
         // A purchase paid but not granted (crash, offline) is re-sent now.
         startStoreKitObservation()
 
@@ -243,6 +294,7 @@ final class AppState {
             // (#204). Anonymous only: a real account is asked (5.1.2(i)).
             if !anonymous.isAccountSession {
                 consentCenter.carryGuestConsent(toAnonymousUserId: anonymous.userId)
+                await consentCenter.flushServerRecordIfNeeded()
             }
             AnalyticsService.shared.track(.anonymousSessionStarted)
         } catch AuthServiceError.anonymousSignInDisabled {
@@ -253,16 +305,55 @@ final class AppState {
     }
 
     func handleIncomingURL(_ url: URL) {
+        if DeepLinkRouter.isSignInLink(url) {
+            // Already signed in: nothing to open.
+            if !isAuthenticated { signInRequestCount &+= 1 }
+            return
+        }
         if let sharedURL = DeepLinkRouter.parseSharedJobURL(from: url) {
             pendingSharedJobURL = sharedURL
         }
     }
 
+    /// Only a real email account has a password to change. Apple sign-in and
+    /// guests do not, so the Me tab hides the row for them.
+    var canChangePassword: Bool {
+        guard isAuthenticated, let token = session?.accessToken else { return false }
+        return JWTDecoder.hasEmailPasswordIdentity(from: token)
+    }
+
+    /// Sets a new password for the signed-in account. The session stays valid.
+    ///
+    /// Bound to the account that started it: a sign-out and sign-in to another
+    /// account while the first request is out must not let the 401 retry
+    /// change the new account's password (CodeRabbit on 083ef5c, same rule as
+    /// `recordAIConsentGrant`).
+    func changePassword(_ newPassword: String) async throws {
+        guard let accountId = session?.userId else { throw APIClientError.unauthorized }
+        let generation = sessionGeneration
+        try await callWithFreshToken { token in
+            guard self.sessionGeneration == generation,
+                  self.session?.userId == accountId, self.session?.accessToken == token else {
+                throw APIClientError.unauthorized
+            }
+            try await self.authClient.updatePassword(accessToken: token, newPassword: newPassword)
+        }
+    }
+
     func signOut() {
         authClient.clearSession()
-        optimizationRecoveryGeneration &+= 1
+        if session == nil { clearAccountContent() }
         session = nil
+        // Consent to send data to OpenAI belongs to the person who gave it.
+        consentCenter.clearAll()
+        AnalyticsService.shared.resetDistinctId()
+    }
+
+    private func clearAccountContent() {
+        invalidateCreditsReads()
+        optimizationRecoveryGeneration &+= 1
         creditsBalance = 0
+        subscription = nil
         latestOptimizationId = nil
         latestOptimization = nil
         optimizationRecoveryState = .idle
@@ -279,16 +370,12 @@ final class AppState {
         UserDefaults.standard.removeObject(forKey: Self.submitPackageRecordsKey)
         UserDefaults.standard.removeObject(forKey: Self.savedResumeRecordsKey)
         UserDefaults.standard.removeObject(forKey: Self.completedATSImprovementIdsKey)
-        refreshTask?.cancel()
-        refreshTask = nil
         // The fit floor is a display guarantee for one person's journey. Left
         // in place it would float the next account's first score to whatever
         // this one reached (WP-45 D7).
         FitBaselineStore.shared.clear()
-        // Consent to send data to OpenAI belongs to the person who gave it. The
-        // next account, or a guest, on this phone is asked again (5.1.2(i)).
-        consentCenter.clearAll()
-        AnalyticsService.shared.resetDistinctId()
+        hasUploadedResumeThisSession = false
+        hasAddedJobThisSession = false
     }
 
     /// Deletes the account server-side, then clears all local state.
@@ -526,6 +613,7 @@ final class AppState {
     }
 
     func setSession(_ session: AuthSession) async {
+        invalidateCreditsReads()
         optimizationRecoveryGeneration &+= 1
         optimizationRecoveryState = .idle
         self.session = session
@@ -651,27 +739,23 @@ final class AppState {
 
     func refreshSessionIfNeeded() async {
         guard let currentSession = session,
-              let refreshToken = currentSession.refreshToken else { return }
+              currentSession.refreshToken != nil else { return }
 
         guard JWTDecoder.shouldRefresh(accessToken: currentSession.accessToken) else { return }
 
-        do {
-            let newSession = try await authClient.refreshSession(refreshToken: refreshToken)
-            session = newSession
-        } catch {
-            if shouldSignOutAfterRefreshFailure(error) {
-                signOut()
-            }
-        }
+        await refreshAccessToken()
     }
 
     @discardableResult
     func refreshAccessToken() async -> String? {
+        let generation = sessionGeneration
         if let existing = refreshTask {
-            return try? await existing.value
+            let token = try? await existing.value
+            guard sessionGeneration == generation, !Task.isCancelled else { return nil }
+            return token
         }
 
-        guard let refreshToken = session?.refreshToken else {
+        guard let currentSession = session, let refreshToken = currentSession.refreshToken else {
             signOut()
             return nil
         }
@@ -679,47 +763,136 @@ final class AppState {
         let task = Task<String, Error> { @MainActor in
             do {
                 let newSession = try await self.authClient.refreshSession(refreshToken: refreshToken)
-                self.session = newSession
+                try Task.checkCancellation()
+                guard self.sessionGeneration == generation,
+                      newSession.userId == currentSession.userId else {
+                    throw APIClientError.unauthorized
+                }
+                // No suspension between validation, Keychain persistence and
+                // installation. Refresh rotates credentials within this session;
+                // explicit session assignments invalidate this generation.
+                self.authClient.persistRefreshedSession(newSession)
+                self.storedSession = newSession
                 return newSession.accessToken
             } catch {
-                if self.shouldSignOutAfterRefreshFailure(error) {
+                if self.sessionGeneration == generation, !Task.isCancelled,
+                   self.shouldSignOutAfterRefreshFailure(error) {
                     self.signOut()
                 }
                 throw error
             }
         }
         refreshTask = task
-        defer { refreshTask = nil }
+        defer {
+            // An old task must not clear the replacement account's refresh.
+            if sessionGeneration == generation { refreshTask = nil }
+        }
 
-        return try? await task.value
+        let token = try? await task.value
+        guard sessionGeneration == generation, !Task.isCancelled else { return nil }
+        return token
+    }
+
+    /// Best-effort. A failure leaves the local yes in place and retries on the next launch or send.
+    ///
+    /// The server stores the grant for whoever owns the token, so every attempt
+    /// first checks that the signed-in account is still the one that agreed.
+    /// `callWithFreshToken` would retry a 401 with the next account's token
+    /// after a sign-out and sign-in (Codex P2 on 6a2347b).
+    private func recordAIConsentGrant(_ store: AIConsentStore) async -> Bool {
+        guard let grantedAt = store.consentedAt else { return false }
+        let body = [
+            "version": AIConsentStore.keyPrefix,
+            "action": "grant",
+            "clientRecordedAt": ISO8601DateFormatter().string(from: grantedAt),
+        ]
+        var stillTheConsentingAccount: Bool {
+            AIConsentStore.identity(forUserId: session?.userId) == store.identity
+        }
+        func post(_ token: String) async throws {
+            let _: AIConsentRecordResponse = try await apiClient.postJSON(
+                endpoint: .aiConsentRecord, body: body, token: token
+            )
+        }
+
+        guard stillTheConsentingAccount, let token = session?.accessToken else { return false }
+        do {
+            try await post(token)
+            return true
+        } catch APIClientError.unauthorized {
+            guard stillTheConsentingAccount,
+                  let freshToken = await refreshAccessToken(),
+                  stillTheConsentingAccount else { return false }
+            do {
+                try await post(freshToken)
+                return true
+            } catch {
+                return false
+            }
+        } catch {
+            return false
+        }
     }
 
     func callWithFreshToken<T>(_ work: (String) async throws -> T) async throws -> T {
+        let generation = sessionGeneration
         guard let token = session?.accessToken else {
             throw APIClientError.unauthorized
         }
 
+        let result: T
         do {
-            return try await work(token)
+            result = try await work(token)
         } catch APIClientError.unauthorized {
-            guard let freshToken = await refreshAccessToken() else {
+            guard sessionGeneration == generation, !Task.isCancelled,
+                  let freshToken = await refreshAccessToken(),
+                  sessionGeneration == generation, !Task.isCancelled else {
                 throw APIClientError.unauthorized
             }
-            return try await work(freshToken)
+            result = try await work(freshToken)
         }
+        guard sessionGeneration == generation else { throw APIClientError.unauthorized }
+        return result
+    }
+
+    /// An unlock or verified purchase supersedes reads made before that write,
+    /// even if its follow-up credits request has not started yet.
+    func applyCreditsBalance(_ balance: Int?) {
+        invalidateCreditsReads()
+        if let balance { creditsBalance = balance }
+    }
+
+    private func invalidateCreditsReads() {
+        creditsReadGeneration &+= 1
     }
 
     func refreshCredits() async {
-        // Export credits are read whatever `isMonetizationEnabled` says: the server
-        // decides the gate (StoreKit spec 11), and the paywall reports the balance.
+        // The server decides the export gate (StoreKit spec 11); the paywall
+        // reports the balance read here.
         guard let token = session?.accessToken else { return }
+        let requestedFor = session?.userId
+        invalidateCreditsReads()
+        let generation = creditsReadGeneration
 
         do {
             let response: CreditsResponse = try await apiClient.get(endpoint: .credits, token: token)
+            // A reply for an account that signed out (or was replaced) while
+            // the request was in flight must not land on the next one
+            // (Codex on #226).
+            guard session?.userId == requestedFor,
+                  creditsReadGeneration == generation else { return }
             creditsBalance = response.balance
+            subscription = response.subscription
         } catch {
             // Keep prior balance on transient failures.
         }
+    }
+
+    /// Reads the plan from the server and answers whether it is active. On a
+    /// failed read the last known plan stands.
+    func refreshPlanStatus() async -> Bool {
+        await refreshCredits()
+        return subscription?.active == true
     }
 
     private func shouldSignOutAfterRefreshFailure(_ error: Error) -> Bool {
@@ -750,4 +923,8 @@ final class AppState {
         guard normalizedOptimizationId(item.id) == item.id else { return false }
         return item.status?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "completed"
     }
+}
+
+private struct AIConsentRecordResponse: Decodable {
+    let recorded: Bool
 }

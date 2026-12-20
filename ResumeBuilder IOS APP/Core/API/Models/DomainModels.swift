@@ -389,20 +389,6 @@ struct DynamicCodingKey: CodingKey {
     }
 }
 
-struct OptimizationSummary: Codable, Sendable {
-    let atsScore: Int
-    let contentScore: Int?
-    let designScore: Int?
-    let keywordScore: Int?
-
-    init(item: OptimizationHistoryItem) {
-        atsScore = item.matchScorePercent
-        contentScore = item.contentScorePercent
-        designScore = item.designScorePercent
-        keywordScore = item.keywordScorePercent
-    }
-}
-
 struct OptimizationHistoryResponse: Codable, Sendable {
     let success: Bool?
     let optimizations: [OptimizationHistoryItem]?
@@ -1204,6 +1190,41 @@ struct CreditTransaction: Codable, Identifiable, Sendable {
 struct CreditsResponse: Codable, Sendable {
     let balance: Int
     let transactions: [CreditTransaction]
+    /// Pro, from pricing v2 on. Nil from an older server.
+    let subscription: SubscriptionStatus?
+}
+
+/// `subscription` in `GET /api/v1/credits`. The server decides every export;
+/// the app only shows this.
+struct SubscriptionStatus: Codable, Equatable, Sendable {
+    let active: Bool
+    let productId: String?
+    let expiresAt: String?
+    let graceUntil: String?
+    let autoRenew: Bool?
+    /// Exports used in this billing period, against the fair-use cap.
+    let periodExports: Int?
+    let periodCap: Int?
+
+    init(
+        active: Bool,
+        productId: String? = nil,
+        expiresAt: String? = nil,
+        graceUntil: String? = nil,
+        autoRenew: Bool? = nil,
+        periodExports: Int? = nil,
+        periodCap: Int? = nil
+    ) {
+        self.active = active
+        self.productId = productId
+        self.expiresAt = expiresAt
+        self.graceUntil = graceUntil
+        self.autoRenew = autoRenew
+        self.periodExports = periodExports
+        self.periodCap = periodCap
+    }
+
+    var expiryDate: Date? { ServerDate.parse(expiresAt) }
 }
 
 struct ResumeUploadResponse: Codable, Sendable {
@@ -1228,11 +1249,6 @@ struct ResumeUploadResponse: Codable, Sendable {
         case missingKeywords
         case error
     }
-}
-
-struct TailorRequest: Codable, Sendable {
-    let resumeId: String
-    let jobDescriptionId: String
 }
 
 /// The fit check the user sees between optimizing and accepting.
@@ -1302,23 +1318,6 @@ struct OptimizeFitGap: Codable, Sendable {
     }
 }
 
-struct TailorResponse: Codable, Sendable {
-    let reviewId: String?
-    let nextStep: String?
-    let error: String?
-    /// Present from 2026-07-26. Absent on older backends, in which case the app
-    /// falls through to its previous behaviour rather than showing an empty
-    /// fit check.
-    let fit: OptimizeFitPreview?
-}
-
-struct IAPVerifyResponse: Codable, Sendable {
-    let success: Bool?
-    let creditsGranted: Int?
-    let balance: Int?
-    let error: String?
-}
-
 struct AuthSession: Codable, Equatable, Sendable {
     let accessToken: String
     let refreshToken: String?
@@ -1356,71 +1355,6 @@ struct AuthSession: Codable, Equatable, Sendable {
 enum ChatParticipant: String, Codable, Sendable {
     case user
     case ai
-}
-
-/// Row from `chat_sessions`.
-struct ChatSessionRecord: Codable, Identifiable, Sendable {
-    let id: String
-    let optimizationId: String?
-    let status: String?
-    let createdAt: String?
-    let lastActivityAt: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case id
-        case optimizationId = "optimization_id"
-        case status
-        case createdAt = "created_at"
-        case lastActivityAt = "last_activity_at"
-    }
-}
-
-/// Row from `chat_messages`; `sender` is `user` or `ai` from API.
-struct ChatMessageRecord: Codable, Identifiable, Sendable {
-    let id: String
-    let sessionId: String?
-    let sender: ChatParticipant?
-    /// API field name `sender`; some proxies may expose `role`
-    let content: String
-    let createdAt: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case id
-        case sessionId = "session_id"
-        case sender
-        case role
-        case content
-        case createdAt = "created_at"
-    }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
-        sessionId = try c.decodeIfPresent(String.self, forKey: .sessionId)
-        if let sender = try c.decodeIfPresent(ChatParticipant.self, forKey: .sender) {
-            self.sender = sender
-        } else if let roleRaw = try c.decodeIfPresent(String.self, forKey: .role) {
-            self.sender = ChatParticipant(rawValue: roleRaw) ?? ChatParticipant.ai
-        } else {
-            sender = nil
-        }
-        content = try c.decode(String.self, forKey: .content)
-        createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt)
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(id, forKey: .id)
-        try c.encodeIfPresent(sessionId, forKey: .sessionId)
-        try c.encodeIfPresent(sender, forKey: .sender)
-        try c.encode(content, forKey: .content)
-        try c.encodeIfPresent(createdAt, forKey: .createdAt)
-    }
-
-    /// UI role (defaults assistant for unknown senders except user).
-    var uiRole: ChatParticipant {
-        sender ?? .ai
-    }
 }
 
 /// Affected field from ATS pending-change payloads (`originalValue` / `newValue` may be heterogeneous JSON).
@@ -1527,64 +1461,6 @@ struct ChatPendingChange: Decodable, Identifiable, Sendable {
     var id: String { suggestionId }
 }
 
-/// POST `/api/v1/chat` decode (subset used by native client).
-struct ChatSendMessageResponseDTO: Decodable, Sendable {
-    let sessionId: String?
-    let messageId: String?
-    let aiResponse: String?
-    let pendingChanges: [ChatPendingChange]?
-
-    private enum CodingKeys: String, CodingKey {
-        case sessionId = "session_id"
-        case messageId = "message_id"
-        case aiResponse = "ai_response"
-        case pendingChanges = "pending_changes"
-    }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        sessionId = try c.decodeIfPresent(String.self, forKey: .sessionId)
-        messageId = try c.decodeIfPresent(String.self, forKey: .messageId)
-        aiResponse = try c.decodeIfPresent(String.self, forKey: .aiResponse)
-        pendingChanges =
-            try c.decodeIfPresent([ChatPendingChange].self, forKey: .pendingChanges)
-    }
-}
-
-/// GET `/api/v1/chat/sessions` list wrapper.
-struct ChatSessionListEnvelope: Decodable, Sendable {
-    let sessions: [ChatSessionRecord]?
-    let total: Int?
-}
-
-/// GET `/api/v1/chat/sessions/{id}` detail.
-struct ChatSessionDetailEnvelope: Decodable, Sendable {
-    let session: ChatSessionRecord?
-    let messages: [ChatMessageRecord]?
-    let totalMessages: Int?
-
-    private enum CodingKeys: String, CodingKey {
-        case session
-        case messages
-        case totalMessages = "total_messages"
-    }
-}
-
-/// GET `/api/v1/chat/sessions/{id}/messages` pagination.
-struct ChatMessagesPageEnvelope: Decodable, Sendable {
-    let messages: [ChatMessageRecord]?
-    let total: Int?
-    let page: Int?
-    let pageSize: Int?
-    let hasMore: Bool?
-
-    private enum CodingKeys: String, CodingKey {
-        case messages, total, page
-        case pageSize = "page_size"
-        case hasMore = "has_more"
-    }
-}
-
 /// POST `/api/v1/chat/approve-change`
 struct ChatApproveChangeResponseDTO: Decodable, Sendable {
     let success: Bool?
@@ -1604,15 +1480,6 @@ struct KeywordSuggestionPreviewDTO: Decodable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case suggestionId = "suggestion_id"
         case affectedFields = "affected_fields"
-    }
-}
-
-/// POST `/api/v1/chat/sessions/{id}/apply`
-struct ChatApplyAmendmentResponseDTO: Decodable, Sendable {
-    let updatedContent: JSONValue?
-
-    private enum CodingKeys: String, CodingKey {
-        case updatedContent = "updated_content"
     }
 }
 
@@ -1647,23 +1514,6 @@ struct ExpertAtsImpactEstimate: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case before, after, delta
         case confidenceNote = "confidence_note"
-    }
-}
-
-/// Structured report surfaced in model output (`output.report`).
-struct ExpertWorkflowReportEnvelope: Codable, Sendable, Equatable {
-    let headline: String?
-    let executiveSummary: String?
-    let priorityActions: [String]?
-    let evidenceGaps: [String]?
-    let atsImpactEstimate: ExpertAtsImpactEstimate?
-
-    private enum CodingKeys: String, CodingKey {
-        case headline
-        case executiveSummary = "executive_summary"
-        case priorityActions = "priority_actions"
-        case evidenceGaps = "evidence_gaps"
-        case atsImpactEstimate = "ats_impact_estimate"
     }
 }
 

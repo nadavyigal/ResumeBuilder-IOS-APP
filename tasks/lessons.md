@@ -1,3 +1,95 @@
+## 2026-12-03: Place new account behavior in the V2 feature tree
+
+**Category:** iOS architecture.
+**Rule:** When extending behavior that is still implemented under the legacy Features tree, move the affected implementation under Features/V2 as part of the change.
+**Why:** Review caught new account-aware application loading in two legacy files. Moving both callers and their view model keeps the account feature together.
+
+## 2026-12-03: Bind private iOS read and view caches to the account
+
+**Category:** Auth / iOS data.
+**Rule:** Give persisted résumé state an account owner, discard responses from superseded sessions, and bypass shared HTTP caching for authenticated reads.
+**Why:** In build 43, a second sign-in showed the previous account's application rows, and the prior score and Latest Resume entry persisted across a cold launch.
+
+## 2026-11-30: Measure both initial Home actions against the tab bar at AX5
+
+**Category** SwiftUI accessibility.
+**Rule** At the largest accessibility size on a short viewport, let file requirements follow the upload and sample actions while retaining that information in the upload button's spoken label.
+**Why** The upload button fit, but the expanded file requirements pushed the sample action behind the tab bar on iPhone SE.
+
+## 2026-11-30: Check copy assertions when applying a wording decision
+
+**Category** Copy tests.
+**Rule** Before the full suite, search tests for the old phrase and update any exact or fragment assertion that the approved wording changes.
+**Why** The W2-D rewrite description passed the general claims checks but the first suite still required the old ATS-friendly fragment on that specific card.
+
+## 2026-11-27: Wait for the screen to render before taking simulator evidence
+
+**Category:** Simulator QA.
+**Rule:** Wait for visible screen content after a cold launch and inspect each capture before using it as evidence.
+**Why:** During W1 verification a fixed three-second wait captured the white launch screen on the iPhone 17. Retrying after the dark app content appeared produced the intended view.
+
+## 2026-11-11: `git grep -E` has no `\b`; count uses with `-w` before deleting
+
+The repo audit counted `Font.app*` uses with `git grep -nE '\.appBody\b'`, got zero, and deleted `AppTypography.swift`; the build then failed in three components. `git grep` ERE treats `\b` as a literal, so every count was zero. Use `git grep -w <name>` (or Python `re`) to prove a symbol is unused, and let the compiler confirm before committing.
+
+## 2026-11-10: GoTrue errors are heterogeneous JSON
+
+**Category:** Auth / API.
+**Rule:** Decode error objects as heterogeneous dictionaries and select nonempty readable strings from msg/message/error_description/error. Numeric status codes, nulls and nested details must not cause the whole parse to fall back to raw JSON.
+**Why:** The [String:String] decoder rejected modeled numeric-code reauthentication and reset-email rate-limit errors. Five new cases reproduce those failures, retain existing fallbacks and cover malformed/unsupported responses without a live auth call.
+
+## 2026-11-10: Stop a merge workflow when its resolution script fails
+
+**Category:** Git / tooling.
+**Rule:** Run dependent merge-resolution and commit commands in separate checked steps, or fail the shell immediately on script errors. Check anchored conflict-marker lines rather than a substring that can also occur in a historical lesson.
+**Why:** A resolution script stopped after encountering a literal conflict-marker example in lessons; the subsequent shell commit still ran, retaining markers in three notes. It was caught locally before push, resolved while preserving both sets of records, and the unpublished merge commit was amended. No published history was rewritten.
+
+## 2026-11-10: Refresh ownership must be checked before persistence
+
+**Category:** Auth / concurrency.
+**Rule:** Treat every explicit sign-in/session installation as a new generation, even with identical credentials. Validate the captured generation and cancellation before synchronously persisting and installing refreshed credentials; legitimate token rotation stays within that generation. Old failures and cleanup must not affect a replacement generation.
+**Why:** A cancelled request may still return. Checking only account IDs or cancelling a task did not stop a suspended refresh from restoring the signed-out session and retrying its password change. Guarding only AppState also left stale credentials in Keychain because AuthService persisted first. New regressions fail on the old source and pass after the repair.
+
+## 2026-11-10: A fixed number of yields is not an async test handshake
+
+**Category:** Tests.
+**Rule:** Before releasing a held response, wait for an explicit caller-entry handshake on the same actor instead of assuming a fixed number of Task.yield calls proves the caller joined.
+**Why:** Independent review caught a potential false failure in the new old-account/new-account coalescing regression: a late third caller could legitimately start after completion. The MainActor handshake proves it entered while the request is pending. Also wait for a simulator to be booted before using simctl spawn to reset its preferences; xcodebuild may shut it down after a run.
+
+## 2026-11-10: Authoritative credits writes invalidate earlier reads
+
+**Category:** Payments / concurrency.
+**Rule:** Give every credits read a generation and reject superseded replies before applying both balance and subscription usage. Invalidate older reads synchronously when an unlock or verified purchase updates state, even with no returned balance; do not wait for its follow-up Task to begin.
+**Why:** Two post-export reads completed backwards and the older balance/Pro count won. A read started before an unlock could also undo the unlock's new balance before the next read completed. Six stubbed-response regressions cover these boundaries without real purchases. Preserve physical-test limitations: a normal fast grant does not prove kill-before-grant recovery.
+
+## 2026-11-05: Re-read the live deployment right before a redeploy
+
+I read the live Vercel deployment id at 11:3x, then redeployed that id at 12:4x to pick up an env change. In between, web PR #207 merged and auto-deployed at 11:52. My redeploy rebuilt the older 09:39 source; it only failed at build, so production was not rolled back. The 11:52 auto-deploy had already picked up the env change.
+**How to apply:** right before `vercel redeploy`, run `vercel inspect https://www.resumelybuilderai.com` again and compare its created time with the env change time. If the live deploy is newer than the env change, no redeploy is needed.
+
+## 2026-11-05: Read the ledger before trusting a reported number
+
+A phone report of "4 left" after an interrupted purchase was wrong: the app had been closed inside Apple's sheet, Apple dropped the purchase, and the server balance was 0. PostHog (`paywall_viewed`, then `app_launched`, no `purchase_started`) and the empty `/api/v1/iap/verify` log proved it in minutes.
+**How to apply:** for any payment row, read `credit_transactions` for that user and the verify log before recording a pass or chasing a bug. Ask for a screenshot, not a typed number.
+
+## 2026-10-30: State placed inside `#if DEBUG` passes every test and breaks Archive
+
+S4 added three `@State` lines next to a DEBUG-only smoke flag, inside its `#if DEBUG`
+block, while the buttons and sheets that use them are in normal code. Debug builds and
+all 678 tests passed; a Release or Archive build would have failed with "cannot find in
+scope". Found by the second-model review, not by tests. Rule: any change that touches a
+`#if DEBUG` block gets a Release build before done:
+`xcodebuild build -configuration Release -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO`.
+
+## 2026-10-29: A Hebrew smoke harness run leaves the simulator in Hebrew for tests
+
+`--smoke-paywall --smoke-he` calls `LocalizationManager.setLanguage(.hebrew)`, which is
+saved in the app's defaults (`app_selected_language`). The next `xcodebuild test` on the
+same simulator ran with Hebrew strings and 30 English-string tests failed. The code was
+fine. Rule: after any `--smoke-he` screenshot, run
+`xcrun simctl spawn <device> defaults delete Resumebuilder-IOS.ResumeBuilder-IOS-APP app_selected_language`
+before running tests.
+
 ## 2026-10-22: Per-identity state must say what happens at each identity change
 
 Two bugs in two days had one shape. #202: the upload cache had no identity, so a
@@ -952,3 +1044,58 @@ A mature D7 denominator also needs an upper conversion bound. Test generated que
 
 **Rule:** Reopening a locked paywall must retry its unfinished transaction without enabling a new purchase. Preserve the waiting phase and resume the export after a successful grant.
 **Why:** A failed offline launch wrote the lock, but the lock then prevented entering buy(), the only place a user-triggered retry existed. Two failing model regressions drive the correction. Also reapply the existing 2026-10-16 smoke-language reset before every subsequent full suite: this session's Hebrew smoke preference caused 27 English-copy assertions to fail until the actual app-container preference was reset.
+
+### 2026-10-31: A real product ID cannot prove the local StoreKit file loaded
+
+**Rule:** A `.storekit` test probe must ask for a product that exists only in that file (`StoreKitTestGate.localOnlyProductID`). `SKTestSession` logging `SKInternalErrorDomain Code=3` means the file is not active, whatever `Product.products` returned.
+**Why:** the old probe asked for `resumely.pro.monthly` and skipped when it came back empty. Once the product existed in App Store Connect, the App Store answered, the probe passed with the file not loaded, and `product.purchase` hung on a real purchase. The suite would have gone from 10 skips to a hang. The same read gave a free fact: listing products on a simulator shows what App Store Connect really holds.
+
+### 2026-10-31: Read production before repeating a plan's assumption
+
+**Rule:** Before writing a launch step about existing accounts or the demo account, read the totals. Aggregates only, no emails.
+**Why:** the plan said most accounts hold 0 or 1, and the launch page said the demo account needs 3 exports. Production showed 38 of 39 real accounts at 3 (old column default), and the one account with a ledger at 9.
+
+### 2026-10-31: "Run it from Xcode" was never true on the iOS 26.5 simulator
+
+**Rule:** StoreKit Testing does not work on the iOS 26.5 simulator from Xcode either. Run the `StoreKit Tests` scheme on a real device or an iOS 26.0 to 26.2 simulator. Read the daemon's own log before believing a workaround: `xcrun simctl spawn <udid> log show --last 25m --predicate 'process == "storekitd"'`.
+**Why:** S2 to S6 told the founder one Xcode run would clear the 10 skips. Nobody had tried it. A run through the Xcode app gave 10 failures and 0 skips, and storekitd logged "is not installed for development". The strict gate is what caught this: the old skip would have hidden it again.
+
+### 2026-11-05: A tab view kept alive never re-runs a plain `.task`
+
+**Rule:** In `MainTabViewV2` every tab stays mounted (ZStack plus opacity), so a plain `.task` or `.onAppear` inside a tab runs once per launch. Tie any server read a tab shows to `.task(id: isActive)`. And when a server reply leaves out a number the UI shows (the unlock reply has no Pro fair-use count), read it again after the write.
+**Why:** founder Sandbox test on a real iPhone, 2026-11-03: after a Pro export the Profile plan row kept "0 of N used" until relaunch. `ProfilePlanSection` read credits once at launch, and `authorizeExport` only set the balance. `ExportUsageRefreshTests` reproduces it.
+
+### 2026-11-05: The 402 message may not name a plan (EXD-018)
+
+**Rule:** `APIClientError.paymentRequired` copy names what ran out (PDF downloads), never a plan, "upgrade" or "Premium". Before rewording any payment error, grep the tests for the message and read the decision it cites.
+**Why:** the 1.6.0 copy fix first changed it to "Your plan does not include this. See your plan on the Me tab." `testPaymentRequiredCopyNamesTheExportCreditNotAPlan` failed on "plan" and caught it before commit. Shipped text: "You have no PDF downloads left."
+
+### 2026-11-06: Edit Info.plist and Localizable.xcstrings as text, not through a parser
+Rewriting `Config/Info.plist` with `plistlib` or `Localizable.xcstrings` with `json.dump` reformats or reorders the whole file (a 13-line change became 152 lines; 140 lines became 5,450). Insert the new block as text at a known anchor, then check it still parses (`plutil -lint`, `json.loads`).
+
+### 2026-11-12: The shared iPhone 17 simulator is set to Hebrew; force English for the suite
+**Rule:** Run the suite with `-testLanguage en -testRegion US`. `LocalizationManager` falls back to the device language when nothing is stored, and the iPhone 17 (iOS 26.5) simulator has `AppleLanguages = he`, so uninstalling the app does not reset it. Check with `xcrun simctl spawn <udid> defaults read -g AppleLanguages`. After any `--smoke-he` run, also uninstall the app first: a language the app stored beats `-testLanguage` (same 34 failures came back on 2026-11-12 until `xcrun simctl uninstall`).
+**Why:** after a `--smoke-he` run the full suite showed 34 failures, all English strings coming back in Hebrew (`ApplicationPackageBuilderTests`, `CopyClaimsTests`, `DiagnosisScoreStoryTests`). Uninstalling did not help; `-testLanguage en` gave 754 tests, 0 failures.
+
+### 2026-11-12: On the Optimized screen the résumé is a half-page card, not a full page
+**Rule:** Keep the résumé first (2026-07-14 rule) but as a card showing the top half of the page, no inner scrolling, with "View full resume" opening the whole page. A full page plus the pinned export bar fills an iPhone, and the score, "See what changed" and next steps are never found. Check the first screen with `--smoke-optimized` (DEBUG harness, fixture data) before changing this layout.
+**Why:** tester call 2026-11-12: she did not know the screen scrolls; she found the score and "Improve fit once" only when told. The web view also scrolled itself, so a swipe on the page never moved the screen.
+
+## 2026-11-25: Never disable a Supabase key that a shipped build still uses
+Disabling legacy keys (anon + service_role go together) at 11:58 UTC locked every App Store install of 1.6.1 (40) out: token refresh and sign-in got 401, and the app showed a bare "Unauthorized".
+
+Planned rotation (no leak), in this order:
+1. Ship a build with the new key. Check the live build with `/usr/libexec/PlistBuddy -c "Print SUPABASE_ANON_KEY"` on its Info.plist.
+2. Measure old-build request traffic in Supabase `edge_logs` over a fixed window (for example the last 14 full UTC days).
+   - First confirm the user-agent format from one real `edge_logs` row sent by an installed build. On 2026-11-25 it was `ResumeBuilder%20IOS%20APP/40 CFNetwork/...`. Filter on what the logs actually show.
+   - The window must be fully retained. Supabase keeps API logs 1 day on Free and 7 days on Pro. If the plan does not cover the window, add a log drain first and wait for it to fill. If no source covers the window, do not disable yet.
+   - This counts requests, not installs: one install can send many, and installs not opened in the window send none. Disable only when old-build traffic is near zero, and assume inactive installs on old builds will break when they next open.
+3. Move every server-side user of the legacy `service_role` key to a secret key: Edge Functions (`delete_account` reads `SUPABASE_SECRET_KEYS`), the web app's env vars, cron jobs, workers, Database Webhooks, `pg_net` calls, CI and third-party integrations. Also check the repo copy of each Edge Function matches what is deployed.
+4. Name the support cutoff date for older builds, and wait until that date before disabling, even if traffic is already near zero. The cutoff covers inactive installs too: if they return after the disable, they must update to regain access.
+5. Disable the legacy keys.
+6. Recovery: Supabase can re-enable legacy keys if a missed build or server caller loses access.
+
+Leaked key in active use: retire it at once, even if shipped builds stop working, then ship the new-key build as an expedited hotfix. Do not use the recovery step: re-enabling legacy keys also re-enables the leaked service_role key.
+
+## 2026-11-30: Read the review before merging, even when the check turns green
+PR #247 was merged in the same command that listed CodeRabbit's new review, which had 2 actionable findings (`store-install-checklist.md` step 4 and the 401 query). A green CodeRabbit check means the review finished, not that it found nothing. After the check turns green, read the new review comments first, and merge only in a separate step when there are none or the founder accepts them.

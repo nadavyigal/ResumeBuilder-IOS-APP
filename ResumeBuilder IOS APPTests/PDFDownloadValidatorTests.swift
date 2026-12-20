@@ -38,6 +38,12 @@ final class PDFDownloadValidatorTests: XCTestCase {
         }
     }
 
+    func testValidatePDFDataAcceptsHebrewNameExtractedFromRightToLeftResume() {
+        let data = pdf(containing: "דנה לוי\nמהנדסת תוכנה")
+        XCTAssertNoThrow(try PDFDownloadValidator.validatePDFData(data, statusCode: 200, includes: "דנה לוי"))
+        XCTAssertThrowsError(try PDFDownloadValidator.validatePDFData(data, statusCode: 200, includes: "רות כץ"))
+    }
+
     func testAReversedHebrewNameStillCounts() {
         XCTAssertTrue(PDFDownloadValidator.pdfText("יאוי בדנ", contains: "נדב יואי"))
         XCTAssertTrue(PDFDownloadValidator.pdfText("Dana Levi", contains: "dana levi"))
