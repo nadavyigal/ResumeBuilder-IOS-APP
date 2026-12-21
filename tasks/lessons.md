@@ -1,3 +1,10 @@
+### 2026-12-21 Save Application
+
+**Date:** 2026-12-21
+**Category:** SwiftUI
+**Rule:** Use an item-driven sheet when the sheet requires a model created on tap.
+**Why:** A separate presentation flag can open a sheet whose content still sees a nil model.
+
 ## 2026-12-03: Place new account behavior in the V2 feature tree
 
 **Category:** iOS architecture.
