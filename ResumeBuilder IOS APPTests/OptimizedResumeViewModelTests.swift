@@ -667,6 +667,27 @@ final class OptimizedResumeViewModelTests: XCTestCase {
         XCTAssertEqual(envelope.reports.first?.runId, "run-1")
     }
 
+    func testSaveApplicationSheetHasFormOnFirstPresentationAndFreshIdentityOnReopen() {
+        let provider = SubmitResumeProviderSpy(pdfURL: URL(fileURLWithPath: "/unused.pdf"))
+        func makeItem() -> SubmitApplicationViewModel {
+            SubmitApplicationViewModel(
+                resumeProvider: provider,
+                applicationService: SubmitApplicationTrackingSpy(),
+                expertService: SubmitExpertWorkflowSpy()
+            )
+        }
+        let first = makeItem()
+        XCTAssertTrue(first.canSubmit)
+        XCTAssertNil(first.package)
+        XCTAssertEqual(first.jobTitle, "Existing Role")
+        XCTAssertEqual(first.companyName, "Existing Co")
+        first.jobTitle = "Unsaved edit"
+        let reopened = makeItem()
+        XCTAssertNotEqual(first.id, reopened.id)
+        XCTAssertEqual(reopened.jobTitle, "Existing Role")
+        XCTAssertEqual(provider.downloadCalls, 0)
+    }
+
     func testSubmitApplicationPackageGeneratesDraftBeforeSavingToMe() async throws {
         let resumeURL = FileManager.default.temporaryDirectory.appendingPathComponent("resume-\(UUID().uuidString).pdf")
         try Data("%PDF phase 2".utf8).write(to: resumeURL)

@@ -1,3 +1,8 @@
+## 2026-12-21 Save Application
+
+- [x] Bind presentation to the submit model and test first presentation and reopen.
+- [ ] Repeat #259 with a signed-in résumé and job, including populated rows and return to A.
+
 # 2026-12-03 Resumely 1.6.3 (44), account isolation
 
 - [x] Reproduce cross-account state with tests for a direct switch, a cold launch with an old cache, and a delayed response.

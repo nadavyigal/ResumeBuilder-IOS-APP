@@ -1,3 +1,7 @@
+## 2026-12-21 Save Application
+
+The boolean presenter allowed empty content when its separately captured optional model was nil. The model now drives presentation. The source regression failed before the fix and passed afterward. Xcode passed the simulator suite. The simulator offered sign-in, so the account smoke remains open.
+
 ## 2026-12-03: Resumely build 44 account isolation
 
 Build 43 carried application rows and optimization metadata across sign-ins. The list cleared after a cold launch, but the 39% score and Latest Resume entry remained. The preview returned a server error. Build 43 passed PDF export, session refresh, and disposable-account deletion.

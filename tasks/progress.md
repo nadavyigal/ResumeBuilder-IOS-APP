@@ -1,3 +1,12 @@
+# 2026-12-21: Save Application first presentation
+
+Current Phase: Build 44 QA follow-up (#259).
+Active Story: Present the form with its model as one sheet item.
+Next Recommended Story: Verify the first tap, save a row on A, check B, then return to A.
+Blockers: Simulator signed out. Signed-in device verification pending.
+Last Validation: 21 script tests. Xcode iPhone 17, iOS 26.5, 767 passed, 0 failed, 11 skipped. Shell check blocked by sandbox.
+Last Updated: 2026-12-21
+
 # 2026-12-20: check.sh runs the suite in English
 
 Current Phase: 1.6.3 live (App Store lookup 2026-12-16). Wave 2 follow-up: #260 P2 review finding.
