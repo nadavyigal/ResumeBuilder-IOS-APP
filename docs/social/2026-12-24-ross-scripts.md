@@ -59,12 +59,8 @@ Sound: search "lofi study" and pick a calm instrumental.
 ```
 A job posting is long because several people wrote it. Four short passes make it readable.
 
-Save this for the next one you open.
-
 Link in bio.
 ```
-
-Note: "Save this" is a tip, but it can read as a second call to action. Drop that line if Nadav prefers.
 
 ---
 

@@ -4,7 +4,7 @@
 - [x] `APIClient.swift`, `TailorViewModel.swift`, `HomeTabView.swift`: when the server cannot read a job link, open the paste box and explain why above it.
 - [x] English and Hebrew strings, two unit tests, full suite, simulator check in both languages.
 - [x] US listing pack in `docs/aso/`, five Ross scripts in `docs/social/`.
-- [ ] Deploy the web change that returns the "could not read that job link" answer. Founder.
+- [ ] Release the web change that sends the "could not read that job link" answer for every unreadable link, not only login walls. Founder.
 - [ ] Paste the listing, approve the scripts. Founder.
 
 # 2026-12-03 Resumely 1.6.3 (44), account isolation

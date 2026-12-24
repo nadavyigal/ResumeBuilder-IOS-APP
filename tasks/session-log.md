@@ -1,6 +1,6 @@
 ## 2026-12-24: First-session dead ends
 
-An unsupported file showed its explanation below the fold, with a disabled "Soon" button. The card now scrolls into view and offers the sample. When a job link cannot be read, the app now opens the paste box with the reason above it; the first version put the reason in a banner under the tab bar, found in the simulator and moved. The app keys on the server's 422 and its message, so it does nothing until the matching web change is live.
+An unsupported file showed its explanation below the fold, with a disabled "Soon" button. The card now scrolls into view and offers the sample. When a job link cannot be read, the app now opens the paste box with the reason above it; the first version put the reason in a banner under the tab bar, found in the simulator and moved. The app keys on the server's 422 and its message. The server already sends that for login walls; the matching web change sends it for every unreadable link.
 
 Simulator check used a build pointed at a local stand-in server with analytics off, on iPhone Air (iOS 26.5). Capture: `docs/qa/2026-12-24-upload-failure-and-link-paste.png`. The two unit tests were written with the code and were not seen failing first.
 

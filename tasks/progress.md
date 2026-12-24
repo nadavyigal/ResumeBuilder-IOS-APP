@@ -1,9 +1,9 @@
 # 2026-12-24: First-session dead ends and US launch pack
 
 Current Phase: 1.6.3 live (App Store read 2026-12-24). First-session conversion: 32 saw upload, 9 picked a file, 5 added a job (90 days).
-Active Story: Upload failure card scrolls into view with a working sample; an unreadable job link opens the paste box. US listing and Ross scripts drafted.
+Active Story: Upload failure card scrolls into view with a working sample; unreadable job link opens the paste box; US listing and Ross scripts drafted.
 Next Recommended Story: Give people without a job posting at hand a next step on Home.
-Blockers: The link fix needs the matching web change deployed. Founder pastes the listing and approves scripts.
+Blockers: none in code. Founder pastes the listing and approves the scripts. The web PR widens which links open the paste box.
 Last Validation: 2026-12-24 check.sh: 778 tests, 0 failures, 11 skipped. Both screens checked on iPhone Air simulator, English and Hebrew.
 Last Updated: 2026-12-24
 
