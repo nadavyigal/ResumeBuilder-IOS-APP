@@ -77,6 +77,7 @@ struct UploadFailureView: View {
     let reason: UploadFailureReason
     let filename: String?
     let onChooseAnother: () -> Void
+    let onTrySample: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.lg) {
@@ -133,22 +134,31 @@ struct UploadFailureView: View {
                     .strokeBorder(Color(hex: "FFD479").opacity(0.22), lineWidth: 1)
             )
 
-            VStack(spacing: AppSpacing.sm) {
-                disabledAction("Paste the text instead", systemImage: "doc.on.clipboard.fill")
-
-                HStack(spacing: AppSpacing.sm) {
-                    Button(action: onChooseAnother) {
-                        Label("Choose another file", systemImage: "folder.fill")
-                            .font(.subheadline.weight(.bold))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .foregroundStyle(.white)
-                            .background(AppGradients.cta, in: RoundedRectangle(cornerRadius: Theme.radiusButton, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-
-                    disabledAction("Try a sample", systemImage: "sparkles")
+            HStack(spacing: AppSpacing.sm) {
+                Button(action: onChooseAnother) {
+                    Label("Choose another file", systemImage: "folder.fill")
+                        .font(.subheadline.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 48)
+                        .foregroundStyle(.white)
+                        .background(AppGradients.cta, in: RoundedRectangle(cornerRadius: Theme.radiusButton, style: .continuous))
                 }
+                .buttonStyle(.plain)
+
+                Button(action: onTrySample) {
+                    Label("Try a sample", systemImage: "sparkles")
+                        .font(.subheadline.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 48)
+                        .foregroundStyle(AppColors.textPrimary)
+                        .background(AppColors.glassTint, in: RoundedRectangle(cornerRadius: Theme.radiusButton, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: Theme.radiusButton, style: .continuous)
+                                .strokeBorder(AppColors.glassStroke, lineWidth: 1)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
 
             Text("Tip: in most apps, Export as PDF keeps the text readable.")
@@ -162,29 +172,5 @@ struct UploadFailureView: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(Color(hex: "FFD479").opacity(0.18), lineWidth: 1)
         )
-    }
-
-    private func disabledAction(_ title: LocalizedStringKey, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.subheadline.weight(.bold))
-            .frame(maxWidth: .infinity)
-            .frame(height: 48)
-            .foregroundStyle(AppColors.textTertiary)
-            .background(AppColors.glassTint, in: RoundedRectangle(cornerRadius: Theme.radiusButton, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.radiusButton, style: .continuous)
-                    .strokeBorder(AppColors.glassStroke, lineWidth: 1)
-            )
-            .overlay(alignment: .topTrailing) {
-                Text("Soon")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(AppColors.textPrimary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(AppColors.backgroundMid, in: Capsule())
-                    .offset(x: -6, y: -6)
-            }
-            .opacity(0.72)
-            .accessibilityHint("Coming soon")
     }
 }

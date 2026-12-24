@@ -185,6 +185,7 @@ struct HomeTabView: View {
 
     private enum ScrollAnchor {
         static let jobInput = "job-input"
+        static let uploadFailure = "upload-failure"
     }
 
     private enum JobField: Hashable {
@@ -242,8 +243,10 @@ struct HomeTabView: View {
                                 UploadFailureView(
                                     reason: uploadFailureReason,
                                     filename: viewModel.failedResumeName,
-                                    onChooseAnother: openUploadPicker
+                                    onChooseAnother: openUploadPicker,
+                                    onTrySample: { showSampleCV = true }
                                 )
+                                .id(ScrollAnchor.uploadFailure)
                             }
 
                             if hasSelectedResume {
@@ -254,7 +257,8 @@ struct HomeTabView: View {
 
                             if viewModel.errorMessage != nil, viewModel.uploadFailureReason == nil, viewModel.isConnectionError {
                                 ConnectionLostView(onRetry: startCheck)
-                            } else if let error = viewModel.errorMessage, viewModel.uploadFailureReason == nil {
+                            } else if let error = viewModel.errorMessage, viewModel.uploadFailureReason == nil,
+                                      !(viewModel.needsPastedJobDescription && jobInputMode == .description) {
                                 errorBanner(error)
                             }
 
@@ -284,6 +288,13 @@ struct HomeTabView: View {
                             scrollToJobInput(using: scrollProxy)
                         }
                     }
+                    // The card sits under the upload card, below the fold on every phone.
+                    .task(id: viewModel.uploadFailureReason) {
+                        guard viewModel.uploadFailureReason != nil else { return }
+                        try? await Task.sleep(for: .milliseconds(150))
+                        guard !Task.isCancelled else { return }
+                        scroll(to: ScrollAnchor.uploadFailure, using: scrollProxy)
+                    }
                     .task(id: appState.pendingSecondJobRequest?.id) {
                         guard let request = appState.pendingSecondJobRequest else { return }
                         await prepareForSecondJob(request, using: scrollProxy)
@@ -306,6 +317,9 @@ struct HomeTabView: View {
                 } else {
                     withAnimation(.easeOut(duration: 0.55)) { appeared = true }
                 }
+            }
+            .onChange(of: viewModel.needsPastedJobDescription) { _, needsPaste in
+                if needsPaste { switchJobInputMode(to: .description) }
             }
             .sheet(isPresented: $showOnboarding) {
                 NavigationStack {
@@ -491,11 +505,15 @@ struct HomeTabView: View {
     }
 
     private func scrollToJobInput(using proxy: ScrollViewProxy) {
+        scroll(to: ScrollAnchor.jobInput, using: proxy)
+    }
+
+    private func scroll(to anchorID: String, using proxy: ScrollViewProxy) {
         if reduceMotion {
-            proxy.scrollTo(ScrollAnchor.jobInput, anchor: .top)
+            proxy.scrollTo(anchorID, anchor: .top)
         } else {
             withAnimation(.easeInOut(duration: 0.35)) {
-                proxy.scrollTo(ScrollAnchor.jobInput, anchor: .top)
+                proxy.scrollTo(anchorID, anchor: .top)
             }
         }
     }
@@ -690,7 +708,9 @@ struct HomeTabView: View {
         } catch where TailorViewModel.isCancellation(error) {
             return
         } catch let apiError as APIClientError {
-            if case .serverError(let status, _) = apiError, status == 400 {
+            if viewModel.handleUnreadableJobLink(apiError) {
+                // The message and the paste editor are set.
+            } else if case .serverError(let status, _) = apiError, status == 400 {
                 viewModel.errorMessage = JobInputPolicy.friendlyInputError()
             } else {
                 viewModel.errorMessage = apiError.userFacingMessage
@@ -1430,6 +1450,10 @@ struct HomeTabView: View {
                 Group {
                     if jobInputMode == .link {
                         Text("A link from LinkedIn or the company site is enough.")
+                    } else if viewModel.needsPastedJobDescription {
+                        // Said here, above the box to use, not in the banner below the fold.
+                        Text("We couldn't read that job link. Paste the job post here instead.")
+                            .foregroundStyle(Color(hex: "FFD479"))
                     } else {
                         Text("Paste the full job post. The more of it, the better the match.")
                     }

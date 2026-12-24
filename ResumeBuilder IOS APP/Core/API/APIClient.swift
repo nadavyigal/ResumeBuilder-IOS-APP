@@ -32,6 +32,13 @@ extension APIClientError {
         return false
     }
 
+    /// The server fetched the job link and found no usable post (a login wall, a
+    /// dead page). The body also carries a code, but only its text reaches here.
+    nonisolated var isUnreadableJobLink: Bool {
+        guard case .serverError(422, let message) = self else { return false }
+        return message.localizedCaseInsensitiveContains("read that job link")
+    }
+
     nonisolated var userFacingMessage: String {
         switch self {
         case .serverError(_, let message):
