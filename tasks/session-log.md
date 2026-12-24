@@ -1,3 +1,9 @@
+## 2026-12-24: First-session dead ends
+
+An unsupported file showed its explanation below the fold, with a disabled "Soon" button. The card now scrolls into view and offers the sample. When a job link cannot be read, the app now opens the paste box with the reason above it; the first version put the reason in a banner under the tab bar, found in the simulator and moved. The app keys on the server's 422 and its message, so it does nothing until the matching web change is live.
+
+Simulator check used a build pointed at a local stand-in server with analytics off, on iPhone Air (iOS 26.5). Capture: `docs/qa/2026-12-24-upload-failure-and-link-paste.png`. The two unit tests were written with the code and were not seen failing first.
+
 ## 2026-12-03: Resumely build 44 account isolation
 
 Build 43 carried application rows and optimization metadata across sign-ins. The list cleared after a cold launch, but the 39% score and Latest Resume entry remained. The preview returned a server error. Build 43 passed PDF export, session refresh, and disposable-account deletion.

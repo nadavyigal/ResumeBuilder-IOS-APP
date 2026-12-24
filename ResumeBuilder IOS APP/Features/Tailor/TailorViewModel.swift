@@ -32,6 +32,9 @@ final class TailorViewModel {
     /// True when the most recent optimize/ATS-check failure was a connectivity drop
     /// (not a server or validation error) — drives the ConnectionLostView recovery UI.
     var isConnectionError = false
+    /// True when the last run stopped because the job link could not be read.
+    /// Home opens the paste editor; the résumé and the link stay as they are.
+    private(set) var needsPastedJobDescription = false
 
     /// Set when an unauthenticated free ATS check completes.
     private(set) var atsResult: ATSScoreResult?
@@ -335,6 +338,7 @@ final class TailorViewModel {
         defer { isOptimizing = false }
         errorMessage = nil
         isConnectionError = false
+        needsPastedJobDescription = false
         reusedOptimizationId = nil
         let identity = Self.uploadIdentity(for: appState.session)
         // Reading and hashing a multi-MB PDF stays off the main thread.
@@ -468,7 +472,9 @@ final class TailorViewModel {
             return
         } catch let apiError as APIClientError {
             if case .serverError(let status, let message) = apiError {
-                errorMessage = status == 400 ? JobInputPolicy.friendlyInputError() : enhancedError(message)
+                if !handleUnreadableJobLink(apiError) {
+                    errorMessage = status == 400 ? JobInputPolicy.friendlyInputError() : enhancedError(message)
+                }
                 if !didUpload {
                     track(.resumeUploadFailed(failureStage: "upload", errorCode: "\(status)"))
                 }
@@ -537,6 +543,7 @@ final class TailorViewModel {
         isRunningFreeATS = true
         errorMessage = nil
         isConnectionError = false
+        needsPastedJobDescription = false
         atsResult = nil
         guestDiagnosisFingerprint = nil
         defer { isRunningFreeATS = false }
@@ -554,7 +561,9 @@ final class TailorViewModel {
         } catch where Self.isCancellation(error) {
             return
         } catch let apiError as APIClientError {
-            if case .serverError(let status, _) = apiError, status == 400 {
+            if handleUnreadableJobLink(apiError) {
+                // The message and the paste editor are set.
+            } else if case .serverError(let status, _) = apiError, status == 400 {
                 errorMessage = JobInputPolicy.friendlyInputError()
             } else {
                 errorMessage = apiError.userFacingMessage
@@ -611,6 +620,14 @@ final class TailorViewModel {
         guard jobDescriptionURL.isEmpty, let sharedURL = appState.pendingSharedJobURL else { return }
         jobDescriptionURL = sharedURL.absoluteString
         appState.clearPendingSharedJobURL()
+    }
+
+    /// Asks for the post itself when the link was the problem. False for any other error.
+    func handleUnreadableJobLink(_ error: APIClientError) -> Bool {
+        needsPastedJobDescription = error.isUnreadableJobLink
+        guard needsPastedJobDescription else { return false }
+        errorMessage = NSLocalizedString("We couldn't read that job link. Paste the job post here instead.", comment: "Shown above the paste editor after the server could not read a job link")
+        return true
     }
 
     private func enhancedError(_ message: String) -> String {

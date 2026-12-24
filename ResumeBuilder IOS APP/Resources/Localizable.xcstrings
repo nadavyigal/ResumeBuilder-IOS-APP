@@ -199,6 +199,16 @@
         }
       }
     },
+    "We couldn't read that job link. Paste the job post here instead." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא הצלחנו לקרוא את קישור המשרה. הדביקו כאן את נוסח המשרה במקום."
+          }
+        }
+      }
+    },
     "We couldn't reach Resumely" : {
       "localizations" : {
         "he" : {
@@ -7260,16 +7270,6 @@
         }
       }
     },
-    "Paste the text instead" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הדבקת הטקסט במקום"
-          }
-        }
-      }
-    },
     "Pasted description" : {
       "localizations" : {
         "he" : {
@@ -10728,7 +10728,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "נסה דוגמה"
+            "value" : "נסו דוגמה"
           }
         }
       }
