@@ -15,13 +15,23 @@ description: Check a Resumely iOS change by running the app in the iOS Simulator
 ## 2. Run it
 Needs the gitignored `Secrets.xcconfig`. A new worktree has none: copy the file from the main checkout and never print it.
 
-In Claude Code, attach the iOS Simulator tools to watch and tap, but always build and launch with the commands below: the tools' own launch cannot pass the flags. Keep one simulator booted, or replace `booted` with its id. `--smoke-en` comes first because it sets English.
+In Claude Code, attach the iOS Simulator tools to watch and tap, but always build and launch with the commands below: the tools' own launch cannot pass the flags. Keep one simulator booted, or replace `booted` with its id.
 
 ```bash
 xcodebuild -project "ResumeBuilder IOS APP.xcodeproj" -scheme "ResumeBuilder IOS APP" -destination 'generic/platform=iOS Simulator' -derivedDataPath build/verify -quiet build &&
 xcrun simctl install booted "build/verify/Build/Products/Debug-iphonesimulator/ResumeBuilder IOS APP.app" &&
-xcrun simctl launch --terminate-running-process booted Resumebuilder-IOS.ResumeBuilder-IOS-APP --smoke-en &&
-xcrun simctl launch --terminate-running-process booted Resumebuilder-IOS.ResumeBuilder-IOS-APP --smoke-optimized &&
+xcrun simctl launch --terminate-running-process booted Resumebuilder-IOS.ResumeBuilder-IOS-APP --smoke-en
+```
+
+This opens the normal Home and saves English, but only once Home shows. The first launch can take over 20 seconds. Check that Home is in English, then open the screen you want:
+
+```bash
+xcrun simctl launch --terminate-running-process booted Resumebuilder-IOS.ResumeBuilder-IOS-APP --smoke-optimized
+```
+
+Wait until real content shows (`tasks/lessons.md`, 2026-11-27), then:
+
+```bash
 xcrun simctl io booted screenshot build/verify/screen.png
 ```
 
@@ -39,8 +49,6 @@ DEBUG launch flags. The diagnosis, optimized and paywall ones show made-up data 
 | `--smoke-en` alone | Normal Home, in English |
 
 The app remembers the last language, and `--smoke-en` works only on Home and its sheets. So for English: launch with `--smoke-en` alone, check that Home is in English, then launch the screen you want with no language flag. For any other screen, tap to it from Home.
-
-Wait until real content shows before you take a screenshot (`tasks/lessons.md`, 2026-11-27).
 
 ## 3. Try to break it
 Pick what fits the change:
