@@ -85,9 +85,9 @@ Glass cards: thin material, a 6% white fill, an 8% white line and one soft shado
 ## Components
 
 - **Main button** (`GradientButton`): full width, 52 pt, with a built-in loading state.
-- **Cards** (`GlassCard`, `ResumeSectionCard`): 16 pt inner padding, 24 pt between sections, 20 pt page margins.
-- **Edits** (`BulletDiffRow`): before and after together, with the reason.
-- **Score** (`ScoreRingView`, `ATSDial`): the number, what it means, and that it is an estimate.
+- **Cards** (the `glassCard()` modifier, `ResumeSectionCard`): 16 pt inner padding, 24 pt between sections, 20 pt page margins.
+- **Edits** (`BulletDiffRow`): before and after together, with Reject and Accept.
+- **Score** (`ScoreRingView`, `ATSDial`): draw only the number. The screen adds what it means and that it is an estimate.
 - **Tab bar** (`ResumlyTabBar`): floats over content. `MainTabViewV2` reserves `Theme.tabBarClearance`; do not add your own.
 
 ## Do's and Don'ts

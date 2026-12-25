@@ -7,7 +7,7 @@ This repo is public. Never write a weakness, a secret, a user's data or an unrel
 1. **Sessions live in the Keychain** (`KeychainStore.swift`). Never in `UserDefaults`, a file, a log or a screenshot.
 2. **One account at a time.** Sign-out clears that account's state, caches and pending work. Anything that finishes late checks that the same account is still signed in before it saves or shows a result.
 3. **The server decides.** The app asks; the server checks identity, ownership and entitlement. Hiding a button is not protection.
-4. **Purchases belong to an account.** Send Apple's signed transaction to the server and finish it only after the server answers. Never grant exports on the phone. A purchase may never be lost, doubled or given to someone else.
+4. **Purchases belong to an account.** Send Apple's signed transaction to the server and finish it only after the server grants it or Apple has refunded it. Never grant exports on the phone. A purchase may never be lost, doubled or given to someone else.
 5. **No secrets in the app.** Anything shipped in the app can be read by anyone. Build settings come from the gitignored `Secrets.xcconfig`; never commit or print it.
 6. **HTTPS only.** No App Transport Security exception without a written reason. API addresses come from the `Endpoint` enum and `API_BASE_URL`.
 7. **Ask before sending a resume to AI.** Consent comes first, and "no" is respected.
@@ -17,4 +17,4 @@ This repo is public. Never write a weakness, a secret, a user's data or an unrel
 11. **Fail closed.** If a purchase or permission check errors, do not unlock. Say what happened and offer to try again.
 12. **Fewer parts.** No new package without the founder's yes. Keep `PrivacyInfo.xcprivacy` and the App Store privacy answers true for every change.
 
-**Before a PR:** what happens if the person signs out halfway, loses the connection, or signs in as someone else? If the change touches sign-in, purchases or stored resumes, use two AI reviews (`REVIEW.md`).
+**Before a PR:** what happens if the person signs out halfway, loses the connection, or signs in as someone else? If the change touches sign-in, purchases or stored resumes, use two AI reviews from different models.
