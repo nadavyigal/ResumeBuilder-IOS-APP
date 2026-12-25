@@ -25,12 +25,12 @@ xcrun simctl launch --terminate-running-process booted Resumebuilder-IOS.ResumeB
 xcrun simctl io booted screenshot build/verify/screen.png
 ```
 
-DEBUG launch flags that open a screen with made-up data and no sign-in:
+DEBUG launch flags. The diagnosis, optimized and paywall ones show made-up data with no sign-in. The Home ones (`--smoke-sample-cv`, `--smoke-linkedin-how`, `--smoke-en`) run the real app with its real server, so submit nothing made up there.
 
 | Flag | Screen |
 |---|---|
 | `--smoke-diagnosis` | Resume check result |
-| `--smoke-diagnosis --smoke-fit` | Fit check before optimizing |
+| `--smoke-diagnosis --smoke-fit` | Fit check after optimizing, before accepting (`OptimizeFitCheckView`). The one before optimizing is `FitCheckView`, opened from Home |
 | `--smoke-diagnosis --smoke-confirm` | "Add only if true" sheet |
 | `--smoke-optimized` | Optimized resume |
 | `--smoke-paywall`, add `--smoke-paywall-sub` | Paywall; a Pro account that reached its monthly limit |
@@ -45,9 +45,9 @@ Wait until real content shows before you take a screenshot (`tasks/lessons.md`, 
 ## 3. Try to break it
 Pick what fits the change:
 - Hebrew, then the largest text size, then an iPhone SE size.
-- Airplane mode, app sent to the background halfway, a double tap on the main button.
+- App sent to the background halfway, a double tap on the main button. No connection needs a real iPhone: the simulator has no airplane mode.
 - Sign out and in as someone else: nothing from the first account may show.
-- Purchases: never a real payment. Run the tests of the `StoreKit Tests` scheme, which uses `StoreKitRequired.xctestplan`.
+- Purchases: never a real payment. Run the tests of the `StoreKit Tests` scheme, which uses `StoreKitRequired.xctestplan`, on a real iPhone or an iOS 26.0 to 26.2 simulator. They cannot pass on iOS 26.5 (`tasks/lessons.md`, 2026-10-31); if that is all you have, leave them as a founder step.
 
 ## 4. Clean up and report
 After any `--smoke-he` run, relaunch once with `--smoke-en` (normal Home) and check the text is English, or the test suite fails later. `scripts/check.sh` also clears it.

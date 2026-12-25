@@ -84,4 +84,3 @@
 
 List any known issues in the TestFlight notes so testers are aware:
 - [ ] Known issue: phases 3/5/6 of optimization detail are not complete (see plan-phases-3-5-6.md)
-- [ ] Known issue: Hebrew/RTL not supported

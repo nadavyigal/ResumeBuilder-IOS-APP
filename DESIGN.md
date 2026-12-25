@@ -66,7 +66,7 @@ A dark, quiet canvas that keeps attention on one thing: the resume and what to f
 ## Colors
 
 - **Navy** (`AppColors.backgroundTop`, `backgroundMid`): the screen and its cards.
-- **Action gradient** (`AppGradients.cta`): the main button. White text on it passes 4.5:1. One per screen.
+- **Action gradient** (`AppGradients.cta`): the main button. White text on it passes 4.5:1. One button per screen; the selected tab also uses it.
 - **Brand gradient** (`AppGradients.primary`, violet to sky to teal): rings and decoration. Do not put white text on it; the light end is too bright.
 - **Sky** (`Theme.accent`): links, selected items, icons.
 - **Text**: white, 72% white for help text, 50% white for small details. Nothing fainter for words.
@@ -85,10 +85,10 @@ Glass cards: thin material, a 6% white fill, an 8% white line and one soft shado
 ## Components
 
 - **Main button** (`GradientButton`): full width, 52 pt, with a built-in loading state.
-- **Cards** (the `glassCard()` modifier, `ResumeSectionCard`): 16 pt inner padding, 24 pt between sections, 20 pt page margins.
+- **Cards** (the `glassCard()` modifier, `ResumeSectionCard`): 16 pt inner padding (`ResumeSectionCard` adds it; with `glassCard()` you add it), 24 pt between sections, 20 pt page margins.
 - **Edits** (`BulletDiffRow`): before and after together, with Reject and Accept.
 - **Score** (`ScoreRingView`, `ATSDial`): draw only the number. The screen adds what it means and that it is an estimate.
-- **Tab bar** (`ResumlyTabBar`): floats over content. `MainTabViewV2` reserves `Theme.tabBarClearance`; do not add your own.
+- **Tab bar** (`ResumlyTabBar`): floats over content. `MainTabViewV2` reserves `Theme.tabBarClearance`; do not add your own, except for a bar pinned to the bottom, as in `HomeTabView`.
 
 ## Do's and Don'ts
 
