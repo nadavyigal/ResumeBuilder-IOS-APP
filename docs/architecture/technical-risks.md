@@ -1,6 +1,6 @@
 # Technical Risks — ResumeBuilder iOS
 
-**Last updated:** 2026-05-13
+**Last updated:** 2026-12-25 (Hebrew section; the rest is from 2026-05-13)
 
 ---
 
@@ -95,17 +95,18 @@ The app requires:
 
 ---
 
-## Risk: Hebrew / RTL Absence
+## Risk: Hebrew / RTL Regressions
 
-**Severity:** Low (currently)
-**Likelihood:** n/a — not yet in scope
+**Severity:** Medium
+**Likelihood:** Medium: a change that looks right in English can break in Hebrew
 
-No Hebrew or RTL code exists. The resume templates and PDF rendering have not been tested with Hebrew text. Implementing Hebrew support requires:
-- RTL layout direction in SwiftUI views
-- WKWebView CSS `direction: rtl` for PDF templates
-- API support for Hebrew resume sections
+The app ships in English and Hebrew. `Core/Localization/LocalizationManager.swift` holds the language and layout direction. `ResumeRTL.swift` handles resume text. Common breaks:
+- A new string that exists only in English
+- Fixed left or right padding instead of leading and trailing
+- English names, numbers or links inside Hebrew text shown in the wrong order
+- A PDF that does not match the preview for a Hebrew resume
 
-**Rule:** Do not add Hebrew support unless it is an approved story. Flag it as a known gap, not a bug.
+**Rule:** Add every new string in both languages. Check each changed screen in Hebrew, and export one Hebrew PDF when resume rendering changes.
 
 ---
 
