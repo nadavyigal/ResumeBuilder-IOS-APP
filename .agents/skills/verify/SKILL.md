@@ -15,10 +15,10 @@ description: Check a Resumely iOS change by running the app in the iOS Simulator
 ## 2. Run it
 Needs the gitignored `Secrets.xcconfig`. A new worktree has none: copy the file from the main checkout and never print it.
 
-In Claude Code, use the iOS Simulator tools: attach, build scheme `ResumeBuilder IOS APP`, launch. Anywhere else, with a simulator booted:
+In Claude Code, attach the iOS Simulator tools to watch and tap, but always build and launch with the commands below: the tools' own launch cannot pass the flags. Keep one simulator booted, or replace `booted` with its id.
 
 ```bash
-xcodebuild -project "ResumeBuilder IOS APP.xcodeproj" -scheme "ResumeBuilder IOS APP" -destination 'generic/platform=iOS Simulator' -derivedDataPath build/verify -quiet build
+xcodebuild -project "ResumeBuilder IOS APP.xcodeproj" -scheme "ResumeBuilder IOS APP" -destination 'generic/platform=iOS Simulator' -derivedDataPath build/verify -quiet build &&
 xcrun simctl install booted "build/verify/Build/Products/Debug-iphonesimulator/ResumeBuilder IOS APP.app"
 xcrun simctl launch --terminate-running-process booted Resumebuilder-IOS.ResumeBuilder-IOS-APP --smoke-en   # normal Home, sets English
 xcrun simctl launch --terminate-running-process booted Resumebuilder-IOS.ResumeBuilder-IOS-APP --smoke-optimized
