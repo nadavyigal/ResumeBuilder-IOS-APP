@@ -24,6 +24,11 @@
 | Progress update | `.agent-os/workflows/progress-update.md` |
 | Self-improvement | `.agent-os/workflows/self-improvement.md` |
 
+## Before you change something a user can see
+- Read `PRODUCT.md` (who it is for, what it may promise) and `DESIGN.md` (colors, type, components).
+- Data, sign-in, payments, uploads or AI input: read `docs/security-principles.md`.
+- Before you commit a change a user can see or feel, run the `verify` skill (`.agents/skills/verify/SKILL.md`): it runs the app and tries to break the change.
+
 ## Verification Before Done
 - When reconciling shipped-build truth, run `scripts/validate-store-version.sh` and `python3 -m unittest discover -s scripts -p 'test_measurement_contract.py'`; a planned future release may intentionally differ from the store and must be labelled as such.
 - Xcode build must succeed (no errors)
