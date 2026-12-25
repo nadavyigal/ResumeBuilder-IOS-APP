@@ -1,12 +1,8 @@
-# CLAUDE.md — ResumeBuilder iOS
+@AGENTS.md
 
-> Claude Code-specific instructions. AGENTS.md is the primary router — read it first.
+# CLAUDE.md: Resumely iOS
 
-## Session Start
-1. Read `tasks/lessons.md`
-2. Read `tasks/progress.md`
-3. Read `tasks/todo.md` if implementing a story
-4. State objective in one sentence before planning
+> Claude Code only. The shared rules are in `AGENTS.md`, imported above.
 
 ## Planning
 - Use plan mode for any task touching >2 files
@@ -48,12 +44,3 @@ Vault: `/Users/nadavyigal/Developer/Nadav Builder OS`. Product context, past dec
 - **Before planning** a feature, release, pricing or strategy change: read `02-Products/ResumeBuilder/ResumeBuilder Brain Map.md` (short, regenerated daily), then `grep -ril "<topic>"` the vault and open only the matching notes. Do not read `wiki-index.md` whole (about 14k tokens).
 - **After** a release, a durable decision or a lesson: add one dated line to `02-Products/ResumeBuilder/ResumeBuilder.md` under Current State, and one entry to `wiki-log.md`. The vault is backed up nightly; do not commit it from this repo.
 - Skip the vault for small fixes, copy edits and test-only work.
-
-## Session End Rule: Nothing Stays Local
-
-Every session that produces committed code ends with a push and an open PR (or an explicit handoff) before declaring done. No exceptions. This applies to Claude Code, Codex, and Cursor alike.
-
-1. Before declaring done, run `git status --short --branch` and `git log --oneline @{u}..` and report the output in the final message.
-2. If you cannot push or open a PR, end with exactly: "N commits are local-only on branch X - you need to push and open a PR."
-3. Never leave work in a worktree without reporting the worktree path and branch in the final message.
-4. Safety net: the Agentic OS Stranded Work board (`./agentic-os refresh`, then PROJECT-STATUS.md) lists every unpushed branch, local-only commit, and leftover worktree across all projects. It runs as part of the morning brief.
