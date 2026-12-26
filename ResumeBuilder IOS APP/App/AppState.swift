@@ -73,18 +73,27 @@ final class AppState {
     /// the same account and credentials are installed after signing out.
     var session: AuthSession? {
         get { storedSession }
-        set {
-            sessionGeneration &+= 1
-            refreshTask?.cancel()
-            refreshTask = nil
-            let previousSession = storedSession
-            storedSession = newValue
-            if let previousSession, previousSession.userId != newValue?.userId {
-                clearAccountContent()
-                if previousSession.isAccountSession {
-                    accountContentGeneration &+= 1
-                }
-            }
+        set { installSession(newValue, keepingContent: false) }
+    }
+
+    /// `keepingContent` is only for a guest whose work the server has just moved
+    /// to this account: same person, new user id.
+    private func installSession(_ newValue: AuthSession?, keepingContent: Bool) {
+        sessionGeneration &+= 1
+        refreshTask?.cancel()
+        refreshTask = nil
+        let previousSession = storedSession
+        storedSession = newValue
+        guard let previousSession, previousSession.userId != newValue?.userId else { return }
+        if keepingContent {
+            // Saved under the guest's id; a relaunch restores it only for its owner.
+            let optimizationId = latestOptimizationId
+            latestOptimizationId = optimizationId
+            return
+        }
+        clearAccountContent()
+        if previousSession.isAccountSession {
+            accountContentGeneration &+= 1
         }
     }
     var pendingSharedJobURL: URL?
@@ -162,6 +171,7 @@ final class AppState {
     private let optimizationHistoryService: any OptimizationHistoryServiceProtocol
     private let authClient: any AuthClient
     private let consentCenter: AIConsentCenter
+    private let guestTransferStore: any GuestTransferStore
     private let anonymousSessionKey = "anonymous_ats_session_id"
     private var refreshTask: Task<String, Error>?
 
@@ -169,8 +179,10 @@ final class AppState {
         optimizationHistoryService: any OptimizationHistoryServiceProtocol = OptimizationHistoryService(),
         authClient: any AuthClient = AuthService.shared,
         consentCenter: AIConsentCenter = .shared,
-        apiClient: APIClient = RuntimeServices.sharedAPIClient
+        apiClient: APIClient = RuntimeServices.sharedAPIClient,
+        guestTransferStore: any GuestTransferStore = KeychainGuestTransferStore()
     ) {
+        self.guestTransferStore = guestTransferStore
         self.apiClient = apiClient
         self.optimizationHistoryService = optimizationHistoryService
         self.authClient = authClient
@@ -275,8 +287,8 @@ final class AppState {
     ///
     /// That `auth.uid()` is what lets a guest satisfy `supabase.auth.getUser()`
     /// on the API routes and the `auth.uid() = user_id` RLS policies, with no
-    /// endpoint or policy changes. Converting to a real account later keeps the
-    /// same `user_id`, so nothing has to be migrated across.
+    /// endpoint or policy changes. Signing in later returns a **different**
+    /// `user_id`, so `setSession` asks the server to move the guest's work.
     ///
     /// Deliberately does **not** make `isAuthenticated` true: an anonymous
     /// session is a credential, not an account, and the UI keeps treating the
@@ -384,6 +396,9 @@ final class AppState {
             try await self.authClient.deleteAccount(accessToken: token)
         }
         AnalyticsService.shared.track(.accountDeleted)
+        if let accountId = session?.userId {
+            guestTransferStore.save(guestTransferStore.load().filter { $0.accountId != accountId })
+        }
         signOut()
     }
 
@@ -613,15 +628,17 @@ final class AppState {
     }
 
     func setSession(_ session: AuthSession) async {
+        // Before the switch, so a finished résumé never leaves the screen.
+        let guestWorkMoved = await moveGuestWork(to: session)
         invalidateCreditsReads()
         optimizationRecoveryGeneration &+= 1
         optimizationRecoveryState = .idle
-        self.session = session
+        installSession(session, keepingContent: guestWorkMoved)
         AnalyticsService.shared.identifyAuthenticatedUser(userId: session.userId, email: session.email)
         AnalyticsService.shared.track(.signInCompleted)
         await convertAnonymousSessionIfNeeded()
         await refreshCredits()
-        await reconcileLatestOptimization()
+        await reconcileLatestOptimization(retryingGuestWork: false)
         // A purchase left unfinished while signed out (or under another account)
         // is delivered as soon as its own account signs in.
         if session.isAccountSession {
@@ -629,7 +646,78 @@ final class AppState {
         }
     }
 
-    func reconcileLatestOptimization() async {
+    /// Remembers the current guest's work, then tries to move it to `account`.
+    /// Answers whether the guest on screen is now this account.
+    private func moveGuestWork(to account: AuthSession) async -> Bool {
+        guard account.isAccountSession else { return false }
+        let guest = session.flatMap { $0.isAccountSession || $0.userId == account.userId ? nil : $0 }
+        if let guest {
+            // Saved first: sign-in has already replaced the guest's session in
+            // the Keychain, so these tokens exist nowhere else.
+            guestTransferStore.save(
+                guestTransferStore.load().filter { $0.guestUserId != guest.userId } + [PendingGuestTransfer(
+                    accountId: account.userId,
+                    guestUserId: guest.userId,
+                    accessToken: guest.accessToken,
+                    refreshToken: guest.refreshToken
+                )]
+            )
+        }
+        let moved = await sendPendingGuestWork(to: account)
+        guard let guest else { return false }
+        return moved.contains(guest.userId) && session?.userId == guest.userId
+    }
+
+    /// Sends every saved transfer that belongs to `account`; returns the guests
+    /// whose work moved. A temporary failure keeps the transfer for next time.
+    @discardableResult
+    private func sendPendingGuestWork(to account: AuthSession) async -> Set<String> {
+        var moved: Set<String> = []
+        for pending in guestTransferStore.load() where pending.accountId == account.userId {
+            switch await transferGuestWork(pending, accountToken: account.accessToken) {
+            case .moved: moved.insert(pending.guestUserId)
+            case .refused: break
+            case .retryLater: continue
+            }
+            guestTransferStore.save(guestTransferStore.load().filter { $0.guestUserId != pending.guestUserId })
+        }
+        return moved
+    }
+
+    private enum GuestTransferOutcome { case moved, refused, retryLater }
+
+    private func transferGuestWork(_ saved: PendingGuestTransfer, accountToken: String) async -> GuestTransferOutcome {
+        var pending = saved
+        if JWTDecoder.shouldRefresh(accessToken: pending.accessToken) {
+            guard let refreshToken = pending.refreshToken else { return .refused }
+            do {
+                let fresh = try await authClient.refreshSession(refreshToken: refreshToken)
+                guard fresh.userId == pending.guestUserId else { return .refused }
+                pending.accessToken = fresh.accessToken
+                pending.refreshToken = fresh.refreshToken
+                // The old refresh token is spent now.
+                guestTransferStore.save(guestTransferStore.load().map {
+                    $0.guestUserId == pending.guestUserId ? pending : $0
+                })
+            } catch {
+                return shouldSignOutAfterRefreshFailure(error) ? .refused : .retryLater
+            }
+        }
+        guard let response = try? await apiClient.postJSONResponse(
+            endpoint: .guestWorkTransfer,
+            body: ["guestToken": pending.accessToken],
+            token: accountToken,
+            timeout: 15
+        ) else { return .retryLater }
+        switch response.statusCode {
+        case 200: return .moved
+        case 400, 403, 410: return .refused
+        // Includes 404: the app can be live before the server route is.
+        default: return .retryLater
+        }
+    }
+
+    func reconcileLatestOptimization(retryingGuestWork: Bool = true) async {
         guard isAuthenticated else {
             latestOptimization = nil
             optimizationRecoveryState = .idle
@@ -650,6 +738,12 @@ final class AppState {
         // through to UserDefaults, so clearing it before an awaited request made a transient
         // network failure permanently orphan a completed optimization (WP-53).
         latestOptimization = nil
+
+        // A guest's work that could not move at sign-in is tried again here: at
+        // launch, on the Me tab and on Retry. Costs nothing when none is waiting.
+        if retryingGuestWork, let account = session {
+            await sendPendingGuestWork(to: account)
+        }
 
         do {
             let history = try await callWithFreshToken { token in

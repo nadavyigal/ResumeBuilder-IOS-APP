@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "3 free PDF downloads, any template" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 הורדות PDF בחינם, בכל תבנית"
+          }
+        }
+      }
+    },
     "Dana Cohen" : {
       "localizations" : {
         "en" : {
@@ -10859,16 +10869,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "מוצר לא ידוע."
-          }
-        }
-      }
-    },
-    "Unlimited PDF exports, any template" : {
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ייצואי PDF ללא הגבלה, בכל תבנית"
           }
         }
       }

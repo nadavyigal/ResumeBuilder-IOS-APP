@@ -1,3 +1,9 @@
+## 2026-12-26: Signing in gives a guest a new user id, and state that survives keeps its sheets open
+
+**Category:** Auth / SwiftUI.
+**Rule:** Treat guest to account as a change of `user_id`: the server must move the work (`AppState.setSession`). When state starts to survive an identity change, check every sheet that used to close only because its parent screen was torn down.
+**Why:** Two comments said the id stayed the same, so nobody noticed that "Create a free account so this never disappears" made the résumé disappear. After the fix, 9 unit tests passed but the simulator showed an empty sign-in form left open over the résumé.
+
 ## 2026-12-03: Place new account behavior in the V2 feature tree
 
 **Category:** iOS architecture.

@@ -86,8 +86,7 @@ struct MainTabViewV2: View {
         }
         // Sign-in, sign-out and account deletion change whose résumé the server
         // can see. Drop the cached upload so the next check uploads as the new
-        // identity (an anonymous guest keeps its id when it becomes an account,
-        // so that case keeps the upload).
+        // identity. A guest who signs in gets a new id too, so they upload again.
         .onChange(of: appState.session?.userId) { oldId, newId in
             if oldId != newId { tailorViewModel.resetUploadCache() }
             if oldId != nil && newId == nil {
