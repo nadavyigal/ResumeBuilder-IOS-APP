@@ -5,11 +5,21 @@ import Foundation
 /// Holds the guest's tokens because signing in overwrites the saved session,
 /// and those tokens are the only proof that the work is theirs. Bound to one
 /// account, so it can never reach the next person who signs in on this phone.
-struct PendingGuestTransfer: Codable, Equatable, Sendable {
+nonisolated struct PendingGuestTransfer: Codable, Equatable, Sendable {
     let accountId: String
     let guestUserId: String
     var accessToken: String
     var refreshToken: String?
+    /// So the explanation of the changes comes back with a résumé moved later.
+    var optimizationId: String?
+    var reviewId: String?
+    /// Moved already, kept for one last look at the next launch: a check still
+    /// running at sign-in saves its résumé under the guest after the move.
+    var isMoved = false
+
+    func isSameTransfer(as other: PendingGuestTransfer) -> Bool {
+        accountId == other.accountId && guestUserId == other.guestUserId
+    }
 }
 
 protocol GuestTransferStore: Sendable {

@@ -38,7 +38,7 @@ final class GuestWorkTransferTests: XCTestCase {
         XCTAssertEqual(appState.optimizationRecoveryState, .ready)
         XCTAssertEqual(appState.reviewId(for: resumeId), "review-1", "The explanation of the changes must survive too")
         XCTAssertEqual(savedOwner, "account-1", "A relaunch reads the résumé only for its saved owner")
-        XCTAssertEqual(store.items, [])
+        XCTAssertEqual(store.waiting, 0)
         XCTAssertEqual(backend.transferCalls, [.init(account: "account-1-token", guest: freshToken("guest-1"))])
     }
 
@@ -69,7 +69,8 @@ final class GuestWorkTransferTests: XCTestCase {
         await relaunched.reconcileLatestOptimization()
 
         XCTAssertEqual(relaunched.latestOptimizationId, resumeId)
-        XCTAssertEqual(store.items, [])
+        XCTAssertEqual(relaunched.reviewId(for: resumeId), "review-1", "The explanation must come back too")
+        XCTAssertEqual(store.waiting, 0)
     }
 
     /// The app can reach phones before the server route is live.
@@ -114,7 +115,7 @@ final class GuestWorkTransferTests: XCTestCase {
     }
 
     func testWorkIsDroppedOnlyWhenTheServerRefusesForGood() async {
-        for (status, kept) in [(400, 0), (403, 0), (401, 1), (429, 1), (500, 1)] {
+        for (status, kept) in [(400, 0), (403, 0), (408, 1), (401, 1), (429, 1), (500, 1)] {
             store.items = []
             backend.transferStatus = status
             let appState = makeAppState()
@@ -122,6 +123,108 @@ final class GuestWorkTransferTests: XCTestCase {
             await appState.setSession(account("account-1"))
             XCTAssertEqual(store.items.count, kept, "status \(status)")
         }
+    }
+
+    func testALateSignInCannotReplaceANewerOne() async {
+        let appState = makeAppState()
+        await signInAsGuestWithResume(appState)
+        backend.heldAccount = "account-1-token"
+        let slow = Task { await appState.setSession(self.account("account-1")) }
+        await backend.waitUntilHeld()
+
+        await appState.setSession(account("account-2"))
+        backend.release()
+        await slow.value
+
+        XCTAssertEqual(appState.session?.userId, "account-2")
+    }
+
+    func testTheAccountIsWhatARelaunchRestores() async {
+        // A guest token refresh can finish while the move is running and save
+        // the guest over the account.
+        let appState = makeAppState()
+        await signInAsGuestWithResume(appState)
+        await appState.setSession(account("account-1"))
+        XCTAssertEqual(auth.persisted.last?.userId, "account-1")
+    }
+
+    func testAKeychainThatCannotSaveStillMovesTheWork() async {
+        store.canSave = false
+        let appState = makeAppState()
+        await signInAsGuestWithResume(appState)
+        await appState.setSession(account("account-1"))
+        XCTAssertEqual(appState.latestOptimizationId, resumeId)
+    }
+
+    /// The phone's clock can be behind, so a token can look fresh here only.
+    func testAGuestTokenTheServerCallsExpiredIsRefreshedOnce() async {
+        auth.refreshed = AuthSession(
+            accessToken: "fresh-guest", refreshToken: "r2", userId: "guest-1", email: nil, isAnonymous: true
+        )
+        backend.expiredGuestToken = freshToken("guest-1")
+        let appState = makeAppState()
+        await signInAsGuestWithResume(appState)
+        await appState.setSession(account("account-1"))
+        XCTAssertEqual(backend.transferCalls.map(\.guest), [freshToken("guest-1"), "fresh-guest"])
+        XCTAssertEqual(appState.latestOptimizationId, resumeId)
+    }
+
+    func testRetryRunsEvenWhenTheAccountAlreadyShowsAnOlderResume() async {
+        backend.accountHistory = [historyItem("older", createdAt: "2026-01-01T08:00:00Z")]
+        backend.transferStatus = 503
+        let appState = makeAppState()
+        await signInAsGuestWithResume(appState)
+        await appState.setSession(account("account-1"))
+        XCTAssertEqual(appState.latestOptimizationId, "older")
+
+        backend.transferStatus = 200
+        await appState.reconcileLatestOptimization()
+
+        XCTAssertEqual(appState.latestOptimizationId, resumeId)
+    }
+
+    func testLaunchDoesNotWaitForPendingWork() async {
+        store.items = [PendingGuestTransfer(
+            accountId: "account-1", guestUserId: "guest-1", accessToken: freshToken("guest-1"),
+            refreshToken: "r1", optimizationId: resumeId, reviewId: "review-1"
+        )]
+        auth.restored = account("account-1")
+        backend.heldAccount = "account-1-token"
+        let appState = makeAppState()
+
+        await appState.bootstrapAndRefreshSession()
+
+        XCTAssertTrue(appState.hasBootstrappedSession)
+        await backend.waitUntilHeld()
+        backend.release()
+        await appState.pendingGuestWorkTask?.value
+        XCTAssertEqual(appState.latestOptimizationId, resumeId)
+    }
+
+    func testAPageThatIsNotTheRouteDoesNotCountAsMoved() async {
+        backend.transferBody = "<html>ok</html>"
+        let appState = makeAppState()
+        await signInAsGuestWithResume(appState)
+        await appState.setSession(account("account-1"))
+        XCTAssertEqual(store.waiting, 1)
+    }
+
+    /// A check still running at sign-in saves its résumé under the guest a
+    /// moment after the move, so the next launch looks once more.
+    func testTheNextLaunchSweepsOnceMoreThenForgetsTheGuest() async {
+        let appState = makeAppState()
+        await signInAsGuestWithResume(appState)
+        await appState.setSession(account("account-1"))
+        await appState.reconcileLatestOptimization()
+        XCTAssertEqual(backend.transferCalls.count, 1)
+
+        auth.restored = account("account-1")
+        let relaunched = makeAppState()
+        await relaunched.bootstrapAndRefreshSession()
+        await relaunched.pendingGuestWorkTask?.value
+
+        XCTAssertEqual(backend.transferCalls.count, 2)
+        XCTAssertEqual(store.items, [])
     }
 
     func testSwitchingBetweenRealAccountsMovesNothing() async {
@@ -172,6 +275,12 @@ final class GuestWorkTransferTests: XCTestCase {
         appState.rememberReviewId("review-1", for: resumeId)
     }
 
+    private func historyItem(_ id: String, createdAt: String) -> OptimizationHistoryItem {
+        OptimizationHistoryItem(
+            id: id, createdAt: createdAt, jobTitle: nil, company: nil, matchScorePercent: 70, status: "completed"
+        )
+    }
+
     private func account(_ id: String) -> AuthSession {
         AuthSession(accessToken: "\(id)-token", refreshToken: "r", userId: id, email: nil, isAnonymous: false)
     }
@@ -199,8 +308,11 @@ final class GuestWorkTransferTests: XCTestCase {
 
 private final class MemoryTransferStore: GuestTransferStore, @unchecked Sendable {
     var items: [PendingGuestTransfer] = []
+    var canSave = true
+    /// Not moved yet. A moved one stays for one last sweep at the next launch.
+    var waiting: Int { items.filter { !$0.isMoved }.count }
     func load() -> [PendingGuestTransfer] { items }
-    func save(_ items: [PendingGuestTransfer]) { self.items = items }
+    func save(_ items: [PendingGuestTransfer]) { if canSave { self.items = items } }
 }
 
 private final class TransferBackend: @unchecked Sendable {
@@ -209,7 +321,22 @@ private final class TransferBackend: @unchecked Sendable {
     var owner: String
     var transferStatus = 200
     var transferCalls: [Call] = []
+    var transferBody = #"{"status":"transferred","optimizations":1}"#
+    var expiredGuestToken: String?
+    var accountHistory: [OptimizationHistoryItem] = []
     var onTransfer: (@MainActor () -> Void)?
+
+    /// Holds this account's transfer until `release()`.
+    var heldAccount: String?
+    private let held = AsyncStream<Void>.makeStream()
+    private let released = AsyncStream<Void>.makeStream()
+    func waitUntilHeld() async { for await _ in held.stream { return } }
+    func release() { heldAccount = nil; released.continuation.yield() }
+    func holdIfNeeded(_ account: String) async {
+        guard account == heldAccount else { return }
+        held.continuation.yield()
+        for await _ in released.stream { return }
+    }
 
     init(resumeId: String, owner: String) {
         self.resumeId = resumeId
@@ -221,8 +348,8 @@ private struct TransferHistory: OptimizationHistoryServiceProtocol {
     let backend: TransferBackend
     func list(token: String) async throws -> [OptimizationHistoryItem] {
         // The server's row security: an account reads only its own rows.
-        guard token == "\(backend.owner)-token" else { return [] }
-        return [OptimizationHistoryItem(
+        guard token == "\(backend.owner)-token" else { return backend.accountHistory }
+        return backend.accountHistory + [OptimizationHistoryItem(
             id: backend.resumeId, createdAt: "2026-12-26T08:00:00Z", jobTitle: nil,
             company: nil, matchScorePercent: 82, status: "completed"
         )]
@@ -251,8 +378,10 @@ private final class TransferURLProtocol: URLProtocol, @unchecked Sendable {
         nonisolated(unsafe) let this = self
         Task { @MainActor in
             backend.onTransfer?()
+            await backend.holdIfNeeded(bearer)
+            if guest == backend.expiredGuestToken { return this.reply(410, #"{"error":"guest_session_expired"}"#) }
             if backend.transferStatus == 200 { backend.owner = bearer.replacingOccurrences(of: "-token", with: "") }
-            this.reply(backend.transferStatus, #"{"status":"transferred","optimizations":1}"#)
+            this.reply(backend.transferStatus, backend.transferBody)
         }
     }
 
@@ -279,7 +408,10 @@ private final class TransferURLProtocol: URLProtocol, @unchecked Sendable {
 
 private final class TransferAuthClient: AuthClient, @unchecked Sendable {
     var refreshed: AuthSession?
-    func restoreSession() -> AuthSession? { nil }
+    var restored: AuthSession?
+    var persisted: [AuthSession] = []
+    func persistRefreshedSession(_ session: AuthSession) { persisted.append(session) }
+    func restoreSession() -> AuthSession? { restored }
     func clearSession() {}
     func deleteAccount(accessToken: String) async throws {}
     func refreshSession(refreshToken: String) async throws -> AuthSession {

@@ -174,6 +174,8 @@ final class AppState {
     private let guestTransferStore: any GuestTransferStore
     private let anonymousSessionKey = "anonymous_ats_session_id"
     private var refreshTask: Task<String, Error>?
+    @ObservationIgnored private var signInAttempt: UInt64 = 0
+    @ObservationIgnored private(set) var pendingGuestWorkTask: Task<Void, Never>?
 
     init(
         optimizationHistoryService: any OptimizationHistoryServiceProtocol = OptimizationHistoryService(),
@@ -264,8 +266,13 @@ final class AppState {
         if UserDefaults.standard.bool(forKey: Self.anonymousConversionPendingKey) {
             await convertAnonymousSessionIfNeeded()
         }
-        await reconcileLatestOptimization()
+        await reconcileLatestOptimization(retryingGuestWork: false)
         hasBootstrappedSession = true
+        // After the launch gate too: a slow move must not hold the spinner.
+        pendingGuestWorkTask = Task {
+            guard await retryPendingGuestWork(includingMoved: true) else { return }
+            await reconcileLatestOptimization(retryingGuestWork: false)
+        }
         // Best-effort and after the launch gate: a slow consent endpoint must
         // not hold the spinner (Codex on 18eadd3). It retries on the next send.
         Task { await consentCenter.flushServerRecordIfNeeded() }
@@ -628,8 +635,19 @@ final class AppState {
     }
 
     func setSession(_ session: AuthSession) async {
+        signInAttempt &+= 1
+        let attempt = signInAttempt
+        // A guest token refresh still in flight must not save the guest over
+        // the account that sign-in has just put in the Keychain.
+        sessionGeneration &+= 1
+        refreshTask?.cancel()
+        refreshTask = nil
         // Before the switch, so a finished résumé never leaves the screen.
         let guestWorkMoved = await moveGuestWork(to: session)
+        // The move can take seconds. A newer sign-in wins.
+        guard signInAttempt == attempt else { return }
+        // Again, in case the guest's session was refreshed or cleared meanwhile.
+        authClient.persistRefreshedSession(session)
         invalidateCreditsReads()
         optimizationRecoveryGeneration &+= 1
         optimizationRecoveryState = .idle
@@ -638,7 +656,7 @@ final class AppState {
         AnalyticsService.shared.track(.signInCompleted)
         await convertAnonymousSessionIfNeeded()
         await refreshCredits()
-        await reconcileLatestOptimization(retryingGuestWork: false)
+        await reconcileLatestOptimization()
         // A purchase left unfinished while signed out (or under another account)
         // is delivered as soon as its own account signs in.
         if session.isAccountSession {
@@ -649,71 +667,120 @@ final class AppState {
     /// Remembers the current guest's work, then tries to move it to `account`.
     /// Answers whether the guest on screen is now this account.
     private func moveGuestWork(to account: AuthSession) async -> Bool {
-        guard account.isAccountSession else { return false }
-        let guest = session.flatMap { $0.isAccountSession || $0.userId == account.userId ? nil : $0 }
-        if let guest {
-            // Saved first: sign-in has already replaced the guest's session in
-            // the Keychain, so these tokens exist nowhere else.
-            guestTransferStore.save(
-                guestTransferStore.load().filter { $0.guestUserId != guest.userId } + [PendingGuestTransfer(
-                    accountId: account.userId,
-                    guestUserId: guest.userId,
-                    accessToken: guest.accessToken,
-                    refreshToken: guest.refreshToken
-                )]
-            )
-        }
-        let moved = await sendPendingGuestWork(to: account)
-        guard let guest else { return false }
-        return moved.contains(guest.userId) && session?.userId == guest.userId
+        guard account.isAccountSession, let guest = session,
+              !guest.isAccountSession, guest.userId != account.userId else { return false }
+        let pending = PendingGuestTransfer(
+            accountId: account.userId,
+            guestUserId: guest.userId,
+            accessToken: guest.accessToken,
+            refreshToken: guest.refreshToken,
+            optimizationId: latestOptimizationId,
+            reviewId: reviewId(for: latestOptimizationId)
+        )
+        // Saved first: sign-in has already replaced the guest's session in the
+        // Keychain, so these tokens exist nowhere else.
+        savePendingTransfer(pending)
+        return await sendGuestWork(pending, accountToken: account.accessToken) && session?.userId == guest.userId
     }
 
-    /// Sends every saved transfer that belongs to `account`; returns the guests
-    /// whose work moved. A temporary failure keeps the transfer for next time.
+    /// Sends the saved transfers of the signed-in account. Moved work can be
+    /// newer than what is on screen, so the next reconcile reads history again.
+    /// Answers whether that is needed.
     @discardableResult
-    private func sendPendingGuestWork(to account: AuthSession) async -> Set<String> {
-        var moved: Set<String> = []
-        for pending in guestTransferStore.load() where pending.accountId == account.userId {
-            switch await transferGuestWork(pending, accountToken: account.accessToken) {
-            case .moved: moved.insert(pending.guestUserId)
-            case .refused: break
-            case .retryLater: continue
-            }
-            guestTransferStore.save(guestTransferStore.load().filter { $0.guestUserId != pending.guestUserId })
+    private func retryPendingGuestWork(includingMoved: Bool = false) async -> Bool {
+        guard let account = session, account.isAccountSession else { return false }
+        var movedAny = false
+        let waiting = guestTransferStore.load().filter {
+            $0.accountId == account.userId && (includingMoved || !$0.isMoved)
         }
-        return moved
+        guard !waiting.isEmpty else { return false }
+        await refreshSessionIfNeeded()
+        for pending in waiting {
+            guard let current = session, current.userId == account.userId else { return false }
+            guard await sendGuestWork(pending, accountToken: current.accessToken),
+                  session?.userId == account.userId, !pending.isMoved else { continue }
+            if let optimizationId = pending.optimizationId, let reviewId = pending.reviewId {
+                rememberReviewId(reviewId, for: optimizationId)
+            }
+            latestOptimizationId = nil
+            latestOptimization = nil
+            optimizationRecoveryGeneration &+= 1
+            optimizationRecoveryState = .idle
+            movedAny = true
+        }
+        return movedAny
+    }
+
+    /// Whether the work moved. A temporary failure keeps the transfer for later.
+    private func sendGuestWork(_ saved: PendingGuestTransfer, accountToken: String) async -> Bool {
+        var pending = saved
+        switch await transferGuestWork(&pending, accountToken: accountToken) {
+        case .moved where !saved.isMoved:
+            pending.isMoved = true
+            savePendingTransfer(pending)
+            return true
+        case .moved:
+            removePendingTransfer(pending)
+            return true
+        case .refused:
+            removePendingTransfer(pending)
+            return false
+        case .retryLater:
+            return false
+        }
+    }
+
+    private func savePendingTransfer(_ pending: PendingGuestTransfer) {
+        guestTransferStore.save(guestTransferStore.load().filter { !$0.isSameTransfer(as: pending) } + [pending])
+    }
+
+    private func removePendingTransfer(_ pending: PendingGuestTransfer) {
+        guestTransferStore.save(guestTransferStore.load().filter { !$0.isSameTransfer(as: pending) })
     }
 
     private enum GuestTransferOutcome { case moved, refused, retryLater }
 
-    private func transferGuestWork(_ saved: PendingGuestTransfer, accountToken: String) async -> GuestTransferOutcome {
-        var pending = saved
-        if JWTDecoder.shouldRefresh(accessToken: pending.accessToken) {
-            guard let refreshToken = pending.refreshToken else { return .refused }
-            do {
-                let fresh = try await authClient.refreshSession(refreshToken: refreshToken)
-                guard fresh.userId == pending.guestUserId else { return .refused }
-                pending.accessToken = fresh.accessToken
-                pending.refreshToken = fresh.refreshToken
-                // The old refresh token is spent now.
-                guestTransferStore.save(guestTransferStore.load().map {
-                    $0.guestUserId == pending.guestUserId ? pending : $0
-                })
-            } catch {
-                return shouldSignOutAfterRefreshFailure(error) ? .refused : .retryLater
+    private func transferGuestWork(
+        _ pending: inout PendingGuestTransfer,
+        accountToken: String
+    ) async -> GuestTransferOutcome {
+        var needsRefresh = JWTDecoder.shouldRefresh(accessToken: pending.accessToken)
+        var didRefresh = false
+        while true {
+            if needsRefresh {
+                guard let refreshToken = pending.refreshToken else { return .refused }
+                do {
+                    let fresh = try await authClient.refreshSession(refreshToken: refreshToken)
+                    guard fresh.userId == pending.guestUserId else { return .refused }
+                    pending.accessToken = fresh.accessToken
+                    pending.refreshToken = fresh.refreshToken
+                    // The old refresh token is spent now.
+                    savePendingTransfer(pending)
+                    didRefresh = true
+                } catch {
+                    return shouldSignOutAfterRefreshFailure(error) ? .refused : .retryLater
+                }
             }
-        }
-        guard let response = try? await apiClient.postJSONResponse(
-            endpoint: .guestWorkTransfer,
-            body: ["guestToken": pending.accessToken],
-            token: accountToken,
-            timeout: 15
-        ) else { return .retryLater }
-        switch response.statusCode {
-        case 200: return .moved
-        case 400, 403, 410: return .refused
-        // Includes 404: the app can be live before the server route is.
-        default: return .retryLater
+            guard let response = try? await apiClient.postJSONResponse(
+                endpoint: .guestWorkTransfer,
+                body: ["guestToken": pending.accessToken],
+                token: accountToken,
+                timeout: 15
+            ) else { return .retryLater }
+            switch response.statusCode {
+            case 200:
+                let reply = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any]
+                let status = reply?["status"] as? String
+                return status == "transferred" || status == "nothing_to_transfer" ? .moved : .retryLater
+            case 410 where !didRefresh:
+                // The phone's clock can be behind the server's.
+                needsRefresh = true
+            case 400, 403, 410:
+                return .refused
+            default:
+                // Includes 404: the app can be live before the server route is.
+                return .retryLater
+            }
         }
     }
 
@@ -723,7 +790,10 @@ final class AppState {
             optimizationRecoveryState = .idle
             return
         }
-        guard optimizationRecoveryState != .loading else { return }
+        // A guest's work that could not move at sign-in is tried again here: on
+        // the Me tab and on Retry. Costs nothing when none is waiting.
+        if retryingGuestWork { await retryPendingGuestWork() }
+        guard isAuthenticated, optimizationRecoveryState != .loading else { return }
         if let latestOptimizationId,
            latestOptimization?.id == latestOptimizationId,
            optimizationRecoveryState == .ready || optimizationRecoveryState == .recovered {
@@ -738,12 +808,6 @@ final class AppState {
         // through to UserDefaults, so clearing it before an awaited request made a transient
         // network failure permanently orphan a completed optimization (WP-53).
         latestOptimization = nil
-
-        // A guest's work that could not move at sign-in is tried again here: at
-        // launch, on the Me tab and on Retry. Costs nothing when none is waiting.
-        if retryingGuestWork, let account = session {
-            await sendPendingGuestWork(to: account)
-        }
 
         do {
             let history = try await callWithFreshToken { token in
