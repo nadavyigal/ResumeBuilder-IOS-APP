@@ -154,6 +154,11 @@ struct ResumePreviewWebView: View {
                 OnboardingView(viewModel: OnboardingViewModel(appState: appState))
             }
         }
+        // A guest's résumé now stays open through sign-in, so this screen does too
+        // and has to close the sheet itself.
+        .onChange(of: appState.isAuthenticated) { _, isAuthenticated in
+            if isAuthenticated { showAccountOnboarding = false }
+        }
     }
 
     // MARK: - Private
