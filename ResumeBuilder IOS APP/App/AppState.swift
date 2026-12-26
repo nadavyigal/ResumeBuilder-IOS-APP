@@ -175,6 +175,7 @@ final class AppState {
     private let anonymousSessionKey = "anonymous_ats_session_id"
     private var refreshTask: Task<String, Error>?
     @ObservationIgnored private var signInAttempt: UInt64 = 0
+    @ObservationIgnored private var isRetryingGuestWork = false
     @ObservationIgnored private(set) var pendingGuestWorkTask: Task<Void, Never>?
 
     init(
@@ -644,7 +645,8 @@ final class AppState {
         refreshTask = nil
         // Before the switch, so a finished résumé never leaves the screen.
         let guestWorkMoved = await moveGuestWork(to: session)
-        // The move can take seconds. A newer sign-in wins.
+        // The move can take seconds. A newer sign-in wins. A sign-out here can only
+        // be the guest's dead session, and must not cancel this sign-in.
         guard signInAttempt == attempt else { return }
         // Again, in case the guest's session was refreshed or cleared meanwhile.
         authClient.persistRefreshedSession(session)
@@ -693,12 +695,15 @@ final class AppState {
         let waiting = guestTransferStore.load().filter {
             $0.accountId == account.userId && (includingMoved || !$0.isMoved)
         }
-        guard !waiting.isEmpty else { return false }
+        // Launch and the Me tab can both get here; a refresh token works once.
+        guard !waiting.isEmpty, !isRetryingGuestWork else { return false }
+        isRetryingGuestWork = true
+        defer { isRetryingGuestWork = false }
         await refreshSessionIfNeeded()
         for pending in waiting {
             guard let current = session, current.userId == account.userId else { return false }
             guard await sendGuestWork(pending, accountToken: current.accessToken),
-                  session?.userId == account.userId, !pending.isMoved else { continue }
+                  session?.userId == account.userId else { continue }
             if let optimizationId = pending.optimizationId, let reviewId = pending.reviewId {
                 rememberReviewId(reviewId, for: optimizationId)
             }
@@ -711,17 +716,20 @@ final class AppState {
         return movedAny
     }
 
-    /// Whether the work moved. A temporary failure keeps the transfer for later.
+    /// Whether rows moved in this call. "Nothing to move" is not proof that this
+    /// account owns the work, so it counts as done but not as moved. A temporary
+    /// failure keeps the transfer for later.
     private func sendGuestWork(_ saved: PendingGuestTransfer, accountToken: String) async -> Bool {
         var pending = saved
         switch await transferGuestWork(&pending, accountToken: accountToken) {
-        case .moved where !saved.isMoved:
-            pending.isMoved = true
-            savePendingTransfer(pending)
-            return true
-        case .moved:
-            removePendingTransfer(pending)
-            return true
+        case .done(let movedRows):
+            if saved.isMoved {
+                removePendingTransfer(pending)
+            } else {
+                pending.isMoved = true
+                savePendingTransfer(pending)
+            }
+            return movedRows
         case .refused:
             removePendingTransfer(pending)
             return false
@@ -738,7 +746,7 @@ final class AppState {
         guestTransferStore.save(guestTransferStore.load().filter { !$0.isSameTransfer(as: pending) })
     }
 
-    private enum GuestTransferOutcome { case moved, refused, retryLater }
+    private enum GuestTransferOutcome { case done(movedRows: Bool), refused, retryLater }
 
     private func transferGuestWork(
         _ pending: inout PendingGuestTransfer,
@@ -770,8 +778,11 @@ final class AppState {
             switch response.statusCode {
             case 200:
                 let reply = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any]
-                let status = reply?["status"] as? String
-                return status == "transferred" || status == "nothing_to_transfer" ? .moved : .retryLater
+                switch reply?["status"] as? String {
+                case "transferred": return .done(movedRows: true)
+                case "nothing_to_transfer": return .done(movedRows: false)
+                default: return .retryLater
+                }
             case 410 where !didRefresh:
                 // The phone's clock can be behind the server's.
                 needsRefresh = true

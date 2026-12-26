@@ -139,6 +139,34 @@ final class GuestWorkTransferTests: XCTestCase {
         XCTAssertEqual(appState.session?.userId, "account-2")
     }
 
+    /// Only the guest's own dead session can sign out during the move: the Sign
+    /// Out and Delete rows need an account. The sign-in the person just made stands.
+    func testADeadGuestSessionDoesNotCancelTheSignIn() async {
+        let appState = makeAppState()
+        await signInAsGuestWithResume(appState)
+        backend.heldAccount = "account-1-token"
+        let signIn = Task { await appState.setSession(self.account("account-1")) }
+        await backend.waitUntilHeld()
+        appState.signOut()
+        backend.release()
+        await signIn.value
+        XCTAssertEqual(appState.session?.userId, "account-1")
+        XCTAssertEqual(auth.persisted.last?.userId, "account-1")
+        XCTAssertEqual(appState.latestOptimizationId, resumeId)
+    }
+
+    /// Another account already took the work: it must not stay on this one's screen.
+    func testNothingToMoveDoesNotKeepTheGuestResumeOnScreen() async {
+        let appState = makeAppState()
+        await signInAsGuestWithResume(appState)
+        backend.owner = "someone-else"
+        backend.historyFails = true
+        backend.transferBody = #"{"status":"nothing_to_transfer","optimizations":0}"#
+        await appState.setSession(account("account-1"))
+        XCTAssertNil(appState.latestOptimizationId)
+        XCTAssertNil(savedOwner)
+    }
+
     func testTheAccountIsWhatARelaunchRestores() async {
         // A guest token refresh can finish while the move is running and save
         // the guest over the account.
@@ -183,6 +211,25 @@ final class GuestWorkTransferTests: XCTestCase {
         XCTAssertEqual(appState.latestOptimizationId, resumeId)
     }
 
+    func testTwoRetriesAtOnceSendOnce() async {
+        backend.transferStatus = 503
+        let appState = makeAppState()
+        await signInAsGuestWithResume(appState)
+        await appState.setSession(account("account-1"))
+        backend.transferStatus = 200
+        backend.transferCalls = []
+        backend.heldAccount = "account-1-token"
+
+        let first = Task { await appState.reconcileLatestOptimization() }
+        await backend.waitUntilHeld()
+        await appState.reconcileLatestOptimization()
+        backend.release()
+        await first.value
+
+        XCTAssertEqual(backend.transferCalls.count, 1)
+        XCTAssertEqual(appState.latestOptimizationId, resumeId)
+    }
+
     func testLaunchDoesNotWaitForPendingWork() async {
         store.items = [PendingGuestTransfer(
             accountId: "account-1", guestUserId: "guest-1", accessToken: freshToken("guest-1"),
@@ -219,11 +266,15 @@ final class GuestWorkTransferTests: XCTestCase {
         XCTAssertEqual(backend.transferCalls.count, 1)
 
         auth.restored = account("account-1")
+        backend.onTransfer = { [backend, self] in
+            backend!.accountHistory = [historyItem("late", createdAt: "2027-01-01T08:00:00Z")]
+        }
         let relaunched = makeAppState()
         await relaunched.bootstrapAndRefreshSession()
         await relaunched.pendingGuestWorkTask?.value
 
         XCTAssertEqual(backend.transferCalls.count, 2)
+        XCTAssertEqual(relaunched.latestOptimizationId, "late", "Work the last look finds must show at once")
         XCTAssertEqual(store.items, [])
     }
 
@@ -323,6 +374,7 @@ private final class TransferBackend: @unchecked Sendable {
     var transferCalls: [Call] = []
     var transferBody = #"{"status":"transferred","optimizations":1}"#
     var expiredGuestToken: String?
+    var historyFails = false
     var accountHistory: [OptimizationHistoryItem] = []
     var onTransfer: (@MainActor () -> Void)?
 
@@ -347,6 +399,7 @@ private final class TransferBackend: @unchecked Sendable {
 private struct TransferHistory: OptimizationHistoryServiceProtocol {
     let backend: TransferBackend
     func list(token: String) async throws -> [OptimizationHistoryItem] {
+        if backend.historyFails { throw URLError(.timedOut) }
         // The server's row security: an account reads only its own rows.
         guard token == "\(backend.owner)-token" else { return backend.accountHistory }
         return backend.accountHistory + [OptimizationHistoryItem(
@@ -380,7 +433,7 @@ private final class TransferURLProtocol: URLProtocol, @unchecked Sendable {
             backend.onTransfer?()
             await backend.holdIfNeeded(bearer)
             if guest == backend.expiredGuestToken { return this.reply(410, #"{"error":"guest_session_expired"}"#) }
-            if backend.transferStatus == 200 { backend.owner = bearer.replacingOccurrences(of: "-token", with: "") }
+            if backend.transferStatus == 200, !backend.transferBody.contains("nothing") { backend.owner = bearer.replacingOccurrences(of: "-token", with: "") }
             this.reply(backend.transferStatus, backend.transferBody)
         }
     }
