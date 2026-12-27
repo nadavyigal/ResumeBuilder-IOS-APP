@@ -1,3 +1,11 @@
+## 2026-12-27: Export paywall unit price and 14-pack default
+
+Files changed: `ExportPaywallSheet.swift`, `PaywallSmokeHarness.swift`, `Localizable.xcstrings`, `PaywallEligibilityTests.swift`, `PricingV2CopyTests.swift`, task notes.
+
+Decisions: per-download price is `product.price / credits` formatted with `product.priceFormatStyle`. Pro has no unit price. Default selection is the 14-pack when that offer loaded; a still-visible manual choice is kept on reload. If the 14-pack is missing, Continue stays disabled until the user picks a row.
+
+Next action: run the Xcode suite and EN/HE paywall smoke on a Mac. Do not merge until that review.
+
 ## 2026-12-03: Resumely build 44 account isolation
 
 Build 43 carried application rows and optimization metadata across sign-ins. The list cleared after a cold launch, but the 39% score and Latest Resume entry remained. The preview returned a server error. Build 43 passed PDF export, session refresh, and disposable-account deletion.

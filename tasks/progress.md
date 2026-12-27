@@ -1,3 +1,12 @@
+# 2026-12-27: Export paywall unit price and 14-pack default
+
+Current Phase: 1.6.3 live. Owner-approved paywall follow-up.
+Active Story: Show a StoreKit-formatted per-download price on the 14-pack and 5-pack, and preselect `resumely.exports.14` so Continue is enabled on load.
+Blockers: this Linux VM has no Xcode or iOS Simulator, so the Swift suite and paywall smoke captures still need a Mac.
+Last Validation: `Localizable.xcstrings` parses as JSON; Swift delimiter check passed. `scripts/check.sh --fast` could not run (`Secrets.xcconfig` missing, no `xcodebuild`).
+Next Recommended Story: Xcode build, paywall unit tests, and EN/HE simulator smoke on iPhone 17.
+Last Updated: 2026-12-27
+
 # 2026-12-20: check.sh runs the suite in English
 
 Current Phase: 1.6.3 live (App Store lookup 2026-12-16). Wave 2 follow-up: #260 P2 review finding.

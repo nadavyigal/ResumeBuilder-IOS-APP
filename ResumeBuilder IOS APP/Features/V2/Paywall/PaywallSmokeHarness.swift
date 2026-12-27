@@ -31,11 +31,7 @@ struct PaywallSmokeHarness: View {
             )) { item in
                 ExportPaywallSheet(
                     optimizationId: item.id,
-                    model: ExportPaywallModel(optimizationId: item.id, fixtureOffers: [
-                        PackOffer(id: "resumely.exports.14", credits: 14, displayPrice: "$7.99"),
-                        PackOffer(id: "resumely.exports.5.v2", credits: 5, displayPrice: "$3.99"),
-                        PackOffer(id: "resumely.pro.monthly", credits: 0, displayPrice: "$9.99", isSubscription: true),
-                    ]),
+                    model: ExportPaywallModel(optimizationId: item.id, fixtureOffers: Self.sampleOffers),
                     onUnlocked: {},
                     onClose: { optimizationId = nil }
                 )
@@ -47,6 +43,27 @@ struct PaywallSmokeHarness: View {
                     appState.subscription = SubscriptionStatus(active: true, productId: "resumely.pro.monthly", periodExports: 40, periodCap: 40)
                 }
             }
+    }
+
+    /// Sample USD prices for the screenshot only. The live sheet formats
+    /// StoreKit `product.price` with `product.priceFormatStyle`.
+    private static var sampleOffers: [PackOffer] {
+        let usd = Decimal.FormatStyle.Currency(code: "USD", locale: Locale(identifier: "en_US"))
+        return [
+            PackOffer(
+                id: "resumely.exports.14",
+                credits: 14,
+                displayPrice: "$7.99",
+                perDownloadPrice: PackOffer.formattedPerDownload(price: Decimal(string: "7.99")!, credits: 14, formatStyle: usd)
+            ),
+            PackOffer(
+                id: "resumely.exports.5.v2",
+                credits: 5,
+                displayPrice: "$3.99",
+                perDownloadPrice: PackOffer.formattedPerDownload(price: Decimal(string: "3.99")!, credits: 5, formatStyle: usd)
+            ),
+            PackOffer(id: "resumely.pro.monthly", credits: 0, displayPrice: "$9.99", isSubscription: true),
+        ]
     }
 
     private struct SmokeItem: Identifiable {

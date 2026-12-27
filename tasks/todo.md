@@ -1,3 +1,13 @@
+# 2026-12-27 Export paywall: per-download price and 14-pack default
+
+Owner-approved, small scope. Two changes only.
+
+- [x] Show a StoreKit-formatted per-download subtitle on `resumely.exports.14` and `resumely.exports.5.v2`. Skip Pro.
+- [x] Add English and Hebrew strings for the per-download line.
+- [x] Preselect `resumely.exports.14` when offers load. Fall back if that pack is missing. Keep a manual choice across reloads.
+- [x] Update paywall tests that expected no selection, and add tests for unit price, default selection, and preserved choice.
+- [ ] Verify JSON, Swift review, and any available compile/tests. Open a PR against `main`. Do not merge.
+
 # 2026-12-03 Resumely 1.6.3 (44), account isolation
 
 - [x] Reproduce cross-account state with tests for a direct switch, a cold launch with an old cache, and a delayed response.
