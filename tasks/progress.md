@@ -2,9 +2,9 @@
 
 Current Phase: 1.6.3 (44) live. 1.6.4 (45) is in draft PR #268, in device testing.
 Active Story: A failed save can be retried without a second application row.
-Next Recommended Story: Deploy web PR #249, then retry the save on the iPhone 13 in account A.
-Blockers: web PR #249 must be live first; merge and TestFlight need the founder.
-Last Validation: 786 tests, 11 skipped, 1 failure in AIConsentTests (2-second wait, overloaded Mac). Clean rerun pending.
+Next Recommended Story: Retry the save on the iPhone 13 in account A, then the remaining phone checks.
+Blockers: phone checks, merge and TestFlight need the founder. Web PR #249 is live.
+Last Validation: scripts/check.sh passes, 786 tests, 11 skipped, 0 failures, iPhone 17 simulator.
 Last Updated: 2026-12-29
 
 # Resumely 1.6.4 (45) candidate
