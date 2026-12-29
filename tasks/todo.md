@@ -1,3 +1,11 @@
+# 1.6.4 (45) release checks
+
+- [x] Combine the app and tests from #263, #264 and #267 on main. Exclude #266.
+- [x] Install over build 44 and launch on iPhone 13.
+- [ ] Check English and Hebrew upload recovery, job link and paste fallback, optimization, first-tap save, PDF contents and paywall. Stop before purchase.
+- [ ] Save a distinct application on A. Check guest and B immediately and on cold launch. Return to A and verify persistence.
+- [ ] Verify the final archive and TestFlight build. Obtain owner approval before merge or App Review.
+
 # 2026-12-03 Resumely 1.6.3 (44), account isolation
 
 - [x] Reproduce cross-account state with tests for a direct switch, a cold launch with an old cache, and a delayed response.

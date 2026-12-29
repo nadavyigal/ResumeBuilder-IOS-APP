@@ -1,3 +1,8 @@
+## 1.6.4 · StoreKit test isolation
+
+**Rule:** Match the actor isolation of the app's offer helpers when adding XCTest cases to the separate test target.
+**Why:** The app target defaults to MainActor. The new per-download tests called those helpers synchronously from a nonisolated test case. The app built while the test target failed to compile.
+
 ## 2026-12-03: Place new account behavior in the V2 feature tree
 
 **Category:** iOS architecture.
