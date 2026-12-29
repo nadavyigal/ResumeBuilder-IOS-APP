@@ -610,6 +610,17 @@
         }
       }
     },
+    "%@ per download" : {
+      "comment" : "Consumable pack price per PDF download, from StoreKit",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ להורדה"
+          }
+        }
+      }
+    },
     "Nothing to restore for this Apple ID. Your PDF downloads stay on your Resumely account." : {
       "comment" : "Restore found no purchase",
       "localizations" : {
