@@ -92,6 +92,30 @@ final class ExpertArtifactPersistenceTests: XCTestCase {
         XCTAssertEqual(record?.coverLetterText, "Letter body.")
     }
 
+    /// Account A taps Save, then B signs in before the request ends.
+    func testASaveThatEndsAfterAnAccountSwitchLeavesNoLetterBehind() {
+        let appState = AppState()
+        func signIn(_ userId: String) {
+            appState.session = AuthSession(accessToken: "t", refreshToken: nil, userId: userId, email: nil, isAnonymous: false)
+        }
+        func finishSave(startedUnder generation: Int) {
+            appState.rememberSubmitPackage(
+                for: optimizationId, sourceURLString: "https://jobs.example.com/123",
+                coverLetterText: "A's letter", screeningAnswers: [], savedUnder: generation
+            )
+        }
+        signIn("user-a")
+        let startedByA = appState.accountContentGeneration
+        signIn("user-b")
+        finishSave(startedUnder: startedByA)
+
+        XCTAssertNil(appState.submitPackageRecord(for: optimizationId))
+        XCTAssertNil(UserDefaults.standard.data(forKey: AppState.submitPackageRecordsKey))
+
+        finishSave(startedUnder: appState.accountContentGeneration)
+        XCTAssertEqual(appState.submitPackageRecord(for: optimizationId)?.coverLetterText, "A's letter")
+    }
+
     /// An empty artifact must be indistinguishable from no artifact, or Export will
     /// advertise a cover letter it cannot produce.
     func testEmptyArtifactsCreateNoRecord() {

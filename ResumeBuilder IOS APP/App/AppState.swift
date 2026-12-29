@@ -502,8 +502,11 @@ final class AppState {
         screeningAnswers: [SubmitPackageCachedScreeningAnswer],
         coverLetterRunId: String? = nil,
         coverLetterSelectionIndex: Int? = nil,
-        screeningRunId: String? = nil
+        screeningRunId: String? = nil,
+        savedUnder generation: Int? = nil
     ) {
+        // A save that ends after its account signed out must not leave the letter on this phone.
+        if let generation, generation != accountContentGeneration { return }
         guard !optimizationId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let existing = submitPackageRecords[optimizationId]
         let trimmedSourceURL = sourceURLString?.trimmingCharacters(in: .whitespacesAndNewlines)

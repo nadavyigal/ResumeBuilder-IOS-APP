@@ -1,10 +1,10 @@
 # 2026-12-29: 1.6.4 (45), Save Package to Me retry
 
 Current Phase: 1.6.3 (44) live. 1.6.4 (45) is in draft PR #268, in device testing.
-Active Story: A failed save can be retried without a second application row.
-Next Recommended Story: Retry the save on the iPhone 13 in account A, then the remaining phone checks.
-Blockers: phone checks, merge and TestFlight need the founder. Web PR #249 is live.
-Last Validation: scripts/check.sh passes, 786 tests, 11 skipped, 0 failures, iPhone 17 simulator.
+Active Story: A save that ends after its account signed out no longer leaves the cover letter on the phone.
+Next Recommended Story: Founder merge approval, then upload build 45 to TestFlight.
+Blockers: merge and TestFlight need the founder. Web PRs #249 and #250 are live; #251 awaits approval.
+Last Validation: scripts/check.sh passes, 787 tests, 11 skipped, 0 failures. iPhone 13 checks done on the build before this fix.
 Last Updated: 2026-12-29
 
 # Resumely 1.6.4 (45) candidate

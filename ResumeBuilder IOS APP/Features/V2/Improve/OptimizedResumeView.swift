@@ -1825,6 +1825,7 @@ private struct SubmitApplicationSheet: View {
                         icon: "tray.and.arrow.down.fill",
                         isLoading: vm.isSavingPackage
                     ) {
+                        let accountGeneration = appState.accountContentGeneration
                         Task {
                             await vm.savePackageToMe(token: accessToken)
                             if let savedPackage = vm.package, savedPackage.application != nil {
@@ -1840,7 +1841,8 @@ private struct SubmitApplicationSheet: View {
                                             evidenceUsed: $0.evidenceUsed,
                                             confidenceNote: $0.confidenceNote
                                         )
-                                    }
+                                    },
+                                    savedUnder: accountGeneration
                                 )
                                 appState.applicationsRefreshToken += 1
                             }
