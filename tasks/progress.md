@@ -1,3 +1,12 @@
+# 2026-12-25: verify skill (run the app before committing)
+
+Current Phase: Agent setup: a verify skill that runs the app, then short product, design and security docs.
+Active Story: Review findings fixed, including a wrong screen label and the StoreKit test device; review results are in the PR comment.
+Next Recommended Story: After merge, use the verify skill on the next visible change.
+Blockers: Founder merge (agent-policy change).
+Last Validation: 2026-12-25 scripts/check.sh: 776 tests, 0 failures. Later edits are docs only; verify commands tried in the simulator.
+Last Updated: 2026-12-25
+
 # 2026-12-20: check.sh runs the suite in English
 
 Current Phase: 1.6.3 live (App Store lookup 2026-12-16). Wave 2 follow-up: #260 P2 review finding.

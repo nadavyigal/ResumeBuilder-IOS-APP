@@ -34,7 +34,10 @@ Secrets.swift
 Secrets.xcconfig
 
 # Claude Code
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/verify
 
 # gstack tool cache
 .gstack/
