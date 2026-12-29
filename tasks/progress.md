@@ -1,3 +1,12 @@
+# 2026-12-29: 1.6.4 (45), Save Package to Me retry
+
+Current Phase: 1.6.3 (44) live. 1.6.4 (45) is in draft PR #268, in device testing.
+Active Story: A failed save can be retried without a second application row.
+Next Recommended Story: Deploy web PR #249, then retry the save on the iPhone 13 in account A.
+Blockers: web PR #249 must be live first; merge and TestFlight need the founder.
+Last Validation: 786 tests, 11 skipped, 1 failure in AIConsentTests (2-second wait, overloaded Mac). Clean rerun pending.
+Last Updated: 2026-12-29
+
 # Resumely 1.6.4 (45) candidate
 
 Draft PR #268 rebuilds from main 4baebaa. TestFlight showed 1.6.3 (44) as the latest upload. The signed development build installed and launched over 44 on iPhone 13. The first scripts/check.sh run caught a compilation error in PaywallEligibilityTests. Marking the per-download test case @MainActor fixed it. The rerun passed 21 Python tests and 774 XCTest cases with 11 skips (live fit check and 10 StoreKit session cases). Simulator UI checks in English and Hebrew passed first-tap presentation, reopening, default pack selection, unit price labels and selection changes with fixtures. Signed-in bilingual phone checks, populated account isolation and TestFlight verification are pending.
