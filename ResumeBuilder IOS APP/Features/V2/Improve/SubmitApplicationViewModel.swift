@@ -36,7 +36,7 @@ struct SubmitApplicationPackage: Identifiable, Sendable {
 
 @Observable
 @MainActor
-final class SubmitApplicationViewModel {
+final class SubmitApplicationViewModel: Identifiable {
     var jobTitle: String
     var companyName: String
     var sourceURLString = ""
