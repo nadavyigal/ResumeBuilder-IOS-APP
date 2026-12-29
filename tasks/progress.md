@@ -1,3 +1,12 @@
+# 2026-12-26: a guest's résumé stays when they sign in (app half)
+
+Current Phase: 1.6.3 live (App Store lookup 2026-12-16). Guest résumé kept at sign-in; PR open, not merged.
+Active Story: setSession moves the guest's work through /api/v1/guest-work/transfer and retries later on failure.
+Blockers: production needs the web migration and deploy first; until then the app keeps the transfer and retries.
+Last Validation: 2026-12-26 check.sh green; simulator sign-up and sign-in against a local Supabase kept the résumé.
+Next Recommended Story: ship in the next build after the web side is live.
+Last Updated: 2026-12-26
+
 # 2026-12-20: check.sh runs the suite in English
 
 Current Phase: 1.6.3 live (App Store lookup 2026-12-16). Wave 2 follow-up: #260 P2 review finding.

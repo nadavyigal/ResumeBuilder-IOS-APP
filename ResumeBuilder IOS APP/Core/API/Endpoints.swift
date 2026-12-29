@@ -4,6 +4,7 @@ enum Endpoint {
     // Existing
     case publicATSCheck
     case convertAnonymousSession
+    case guestWorkTransfer
     case atsScore
     case atsRescan
     case optimize
@@ -75,6 +76,7 @@ enum Endpoint {
         switch self {
         case .publicATSCheck:                  return "/api/public/ats-check"
         case .convertAnonymousSession:         return "/api/public/convert-session"
+        case .guestWorkTransfer:               return "/api/v1/guest-work/transfer"
         case .atsScore:                        return "/api/ats/score"
         case .atsRescan:                       return "/api/ats/rescan"
         case .optimize:                        return "/api/optimize"

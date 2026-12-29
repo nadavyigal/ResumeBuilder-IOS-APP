@@ -262,8 +262,8 @@ final class AuthService: @unchecked Sendable {
     ///
     /// This is what lets a guest reach endpoints that call `supabase.auth.getUser()`
     /// and tables whose RLS is `auth.uid() = user_id`, without any endpoint or
-    /// policy changes. Converting to a real account later preserves the same
-    /// `user_id`, so the guest's work carries over with no migration.
+    /// policy changes. Signing in to a real account returns a different
+    /// `user_id`; `AppState.setSession` has the server move the guest's work.
     ///
     /// GoTrue exposes this as `POST /auth/v1/signup` with an empty body — the
     /// same endpoint as email sign-up, distinguished only by sending no

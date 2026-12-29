@@ -37,7 +37,7 @@ struct SaveAccountSheetView: View {
 
             VStack(alignment: .leading, spacing: AppSpacing.md) {
                 keepRow("Your optimized résumé & score history")
-                keepRow("Unlimited PDF exports, any template")
+                keepRow("3 free PDF downloads, any template")
                 keepRow("Sync across your iPhone & iPad")
             }
             .padding(AppSpacing.lg)
