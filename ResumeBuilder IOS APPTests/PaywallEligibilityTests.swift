@@ -462,6 +462,7 @@ final class PlanSummaryTests: XCTestCase {
 
 /// Per-download prices use StoreKit's storefront currency style, never a typed
 /// `$` or a US-only format.
+@MainActor
 final class PaywallPerDownloadPriceTests: XCTestCase {
     private func style(code: String, locale: String) -> Decimal.FormatStyle.Currency {
         Decimal.FormatStyle.Currency(code: code, locale: Locale(identifier: locale))
