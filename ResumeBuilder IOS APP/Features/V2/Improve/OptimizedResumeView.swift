@@ -1649,7 +1649,7 @@ private struct SubmitApplicationSheet: View {
                         formView
                     }
 
-                    if let error = vm.errorMessage {
+                    if vm.package == nil, let error = vm.errorMessage {
                         Text(error)
                             .font(.appCaption)
                             .foregroundStyle(.red)
@@ -1813,6 +1813,12 @@ private struct SubmitApplicationSheet: View {
                     Text("This is an internal tracking package. Saving it adds it to Me; it does not send anything to the recruiter.")
                         .font(.appCaption)
                         .foregroundStyle(AppColors.textSecondary)
+
+                    if let error = vm.errorMessage {
+                        Text(error)
+                            .font(.appCaption)
+                            .foregroundStyle(.red)
+                    }
 
                     GradientButton(
                         title: "Save Package to Me",

@@ -19,6 +19,9 @@ extension OptimizedResumeViewModel: SubmitResumePDFProviding {}
 struct SubmitApplicationPackage: Identifiable, Sendable {
     let id = UUID()
     var application: ApplicationItem?
+    // The API inserts the row before attachments. Retry only the unfinished work
+    // for this draft. A fresh sheet has its own package and no pending row.
+    fileprivate var pendingApplication: ApplicationItem? = nil
     let optimizationId: String
     let jobTitle: String
     let companyName: String
@@ -219,27 +222,34 @@ final class SubmitApplicationViewModel: Identifiable {
             errorMessage = NSLocalizedString("Create the package before saving it to Me.", comment: "")
             return
         }
-        guard package.application == nil else { return }
+        guard package.application == nil, !isSavingPackage else { return }
 
         isSavingPackage = true
         errorMessage = nil
         defer { isSavingPackage = false }
 
         do {
-            let application = try await applicationService.createApplication(
-                ApplicationCreateRequest(
-                    jobTitle: package.jobTitle,
-                    companyName: package.companyName,
-                    sourceURL: package.sourceURLString,
-                    status: "saved",
-                    optimizationId: package.optimizationId,
-                    optimizedResumeId: package.optimizationId,
-                    jobExtraction: packageJobExtraction(from: package),
-                    contact: contactJSON(from: resumeProvider?.contact)
-                ),
-                token: token
-            )
-            Self.logger.info("Submit package application created id=\(application.id)")
+            let application: ApplicationItem
+            if let pending = package.pendingApplication {
+                application = pending
+            } else {
+                application = try await applicationService.createApplication(
+                    ApplicationCreateRequest(
+                        jobTitle: package.jobTitle,
+                        companyName: package.companyName,
+                        sourceURL: package.sourceURLString,
+                        status: "saved",
+                        optimizationId: package.optimizationId,
+                        optimizedResumeId: package.optimizationId,
+                        jobExtraction: packageJobExtraction(from: package),
+                        contact: contactJSON(from: resumeProvider?.contact)
+                    ),
+                    token: token
+                )
+                Self.logger.info("Submit package application created id=\(application.id)")
+                package.pendingApplication = application
+                self.package = package
+            }
             try await applicationService.attachOptimized(
                 applicationId: application.id,
                 optimizedResumeId: package.optimizationId,
@@ -291,6 +301,7 @@ final class SubmitApplicationViewModel: Identifiable {
                 }
             }
 
+            package.pendingApplication = nil
             package.application = packageApplication(from: application, package: package)
             self.package = package
             Self.logger.info("Submit package saved to Me")
@@ -439,6 +450,10 @@ final class SubmitApplicationViewModel: Identifiable {
             submitPackage["job_url"] = .string(sourceURLString)
         }
         return .object([
+            // The list endpoint fills missing extraction labels from the job link.
+            // Preserve the values the user entered in the tracking form.
+            "job_title": .string(package.jobTitle),
+            "company_name": .string(package.companyName),
             "job_url": package.sourceURLString.map(JSONValue.string) ?? .null,
             "source_url": package.sourceURLString.map(JSONValue.string) ?? .null,
             "submit_package": .object(submitPackage),

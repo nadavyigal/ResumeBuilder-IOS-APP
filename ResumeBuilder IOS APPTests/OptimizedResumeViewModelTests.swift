@@ -727,6 +727,38 @@ final class OptimizedResumeViewModelTests: XCTestCase {
         XCTAssertEqual(vm.package?.jobURL?.absoluteString, "https://example.com/job")
     }
 
+    func testRetryAfterAttachmentFailureReusesCreatedApplication() async throws {
+        let resumeURL = FileManager.default.temporaryDirectory.appendingPathComponent("resume-\(UUID().uuidString).pdf")
+        try Data("%PDF package save".utf8).write(to: resumeURL)
+        defer { try? FileManager.default.removeItem(at: resumeURL) }
+
+        let resumeProvider = SubmitResumeProviderSpy(pdfURL: resumeURL)
+        let applicationService = SubmitApplicationTrackingSpy()
+        let expertService = SubmitExpertWorkflowSpy()
+        let vm = SubmitApplicationViewModel(
+            resumeProvider: resumeProvider,
+            applicationService: applicationService,
+            expertService: expertService
+        )
+        vm.jobTitle = "iOS Engineer"
+        vm.companyName = "Acme"
+        vm.sourceURLString = "https://example.com/job"
+
+        await vm.submit(token: "tok")
+        applicationService.failNextAttachment = true
+        await vm.savePackageToMe(token: "tok")
+        XCTAssertNotNil(vm.errorMessage)
+        XCTAssertNil(vm.package?.application)
+        XCTAssertTrue(applicationService.savedReports.isEmpty)
+
+        await vm.savePackageToMe(token: "tok")
+        XCTAssertNil(vm.errorMessage)
+        XCTAssertNotNil(vm.package?.application)
+        XCTAssertEqual(applicationService.createdRequests.count, 1)
+        XCTAssertEqual(applicationService.attached.count, 2)
+        XCTAssertEqual(applicationService.attached.first?.0, applicationService.attached.last?.0)
+    }
+
     func testSubmitApplicationPackageSaveToMePersistsJobLinkAndCoverLetter() async throws {
         let resumeURL = FileManager.default.temporaryDirectory.appendingPathComponent("resume-\(UUID().uuidString).pdf")
         try Data("%PDF package save".utf8).write(to: resumeURL)
@@ -749,6 +781,8 @@ final class OptimizedResumeViewModelTests: XCTestCase {
 
         XCTAssertNil(vm.errorMessage)
         XCTAssertEqual(applicationService.createdRequests.count, 1)
+        XCTAssertEqual(applicationService.createdRequests.first?.jobExtraction?["job_title"]?.stringValue, "iOS Engineer")
+        XCTAssertEqual(applicationService.createdRequests.first?.jobExtraction?["company_name"]?.stringValue, "Acme")
         XCTAssertEqual(applicationService.createdRequests.first?.jobTitle, "iOS Engineer")
         XCTAssertEqual(applicationService.createdRequests.first?.companyName, "Acme")
         XCTAssertEqual(applicationService.createdRequests.first?.sourceURL, "https://example.com/job")
@@ -995,6 +1029,7 @@ private final class SubmitResumeProviderSpy: SubmitResumePDFProviding {
 @MainActor
 private final class SubmitApplicationTrackingSpy: ApplicationTrackingServiceProtocol, @unchecked Sendable {
     var createdRequests: [ApplicationCreateRequest] = []
+    var failNextAttachment = false
     var attached: [(String, String)] = []
     var markedAppliedIds: [String] = []
     var savedReports: [(String, String)] = []
@@ -1016,6 +1051,10 @@ private final class SubmitApplicationTrackingSpy: ApplicationTrackingServiceProt
 
     func attachOptimized(applicationId: String, optimizedResumeId: String, token: String?) async throws {
         attached.append((applicationId, optimizedResumeId))
+        if failNextAttachment {
+            failNextAttachment = false
+            throw APIClientError.serverError(status: 500, message: "Attachment failed")
+        }
     }
 
     func fetchExpertReports(applicationId: String, token: String?) async throws -> [ApplicationExpertReportItem] { [] }
