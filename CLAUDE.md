@@ -46,7 +46,7 @@
 Vault: `/Users/nadavyigal/Developer/Nadav Builder OS`. Product context, past decisions and lessons live there, not in this repo. Added 2026-12-09: in the 60 days before, no session opened it.
 
 - **Before planning** a feature, release, pricing or strategy change: read `02-Products/ResumeBuilder/ResumeBuilder Brain Map.md` (short, regenerated daily), then `grep -ril "<topic>"` the vault and open only the matching notes. Do not read `wiki-index.md` whole (about 14k tokens).
-- **After** a release, a durable decision or a lesson: add one dated line to `02-Products/ResumeBuilder/ResumeBuilder.md` under Current State, and one entry to `wiki-log.md`. The vault is backed up nightly; do not commit it from this repo.
+- **After** a release, a durable decision or a lesson: add one dated line to `02-Products/ResumeBuilder/ResumeBuilder.md` under Current State, and one new file in the vault's `log/` (`YYYY-MM-DD-short-title.md`; never edit `wiki-log.md`, it is built from them). The vault is backed up nightly; do not commit it from this repo.
 - Skip the vault for small fixes, copy edits and test-only work.
 
 ## Session End Rule: Nothing Stays Local
