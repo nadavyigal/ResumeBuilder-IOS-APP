@@ -1,11 +1,24 @@
-# 2026-12-20: PR #258 merged with main
+# 2026-12-30: PR #258 merged with main (#268)
 
-Current Phase: 1.6.3 live. PR #258 (ASO drafts plus Preview review prompt) is a draft awaiting founder review.
+Current Phase: 1.6.3 live; 1.6.4 (45) in device testing. PR #258 (ASO drafts plus Preview review prompt) is a draft awaiting founder review.
 Active Story: Merged main into PR #258; progress.md conflict resolved by keeping both entries.
 Next Recommended Story: Founder picks listing variants; run Hebrew/RTL PDF checklist on iPhone before Hebrew listing goes live.
 Blockers: Hebrew PDF export unverified on device; live Hebrew description unchecked for stale feature claims.
-Last Validation: 2026-12-20 after merging #261: check.sh green in 28s, 776 XCTest, 0 failures, 11 skipped; 20 script tests OK.
-Last Updated: 2026-12-20
+Last Validation: 2026-12-30 after merging #268: check.sh green in 156s, 787 XCTest, 0 failures, 11 skipped; 21 script tests OK.
+Last Updated: 2026-12-30
+
+# 2026-12-29: 1.6.4 (45), Save Package to Me retry
+
+Current Phase: 1.6.3 (44) live. 1.6.4 (45) is in draft PR #268, in device testing.
+Active Story: A save that ends after its account signed out no longer leaves the cover letter on the phone.
+Next Recommended Story: Founder merge approval, then upload build 45 to TestFlight.
+Blockers: merge and TestFlight need the founder. Web PRs #249 and #250 are live; #251 awaits approval.
+Last Validation: scripts/check.sh passes, 787 tests, 11 skipped, 0 failures. iPhone 13 checks done on the build before this fix.
+Last Updated: 2026-12-29
+
+# Resumely 1.6.4 (45) candidate
+
+Draft PR #268 rebuilds from main 4baebaa. TestFlight showed 1.6.3 (44) as the latest upload. The signed development build installed and launched over 44 on iPhone 13. The first scripts/check.sh run caught a compilation error in PaywallEligibilityTests. Marking the per-download test case @MainActor fixed it. The rerun passed 21 Python tests and 774 XCTest cases with 11 skips (live fit check and 10 StoreKit session cases). Simulator UI checks in English and Hebrew passed first-tap presentation, reopening, default pack selection, unit price labels and selection changes with fixtures. Signed-in bilingual phone checks, populated account isolation and TestFlight verification are pending.
 
 # 2026-12-20: check.sh runs the suite in English
 
