@@ -176,6 +176,34 @@ final class GuestCheckOwnerTests: XCTestCase {
         XCTAssertEqual(savedCheck, "check-b")
     }
 
+    /// A's request is still out when B signs in: B is asked at once, not after it.
+    func testTheNextAccountIsAskedWhileAnOldRequestIsStillOut() async {
+        app.storeAnonymousATSSessionId("check-a")
+        prompt.answers = [.mine, .notMine]
+        var askedDuringRequest = 0
+        GuestCheckURLProtocol.onConvert = { [app, prompt, accountB] in
+            guard let app, let prompt else { return }
+            app.signOut()
+            app.storeAnonymousATSSessionId("check-b")
+            Task { @MainActor in
+                await app.setSession(accountB)
+            }
+            askedDuringRequest = prompt.timesAsked
+        }
+        GuestCheckURLProtocol.holdsConvert = true
+
+        let first = Task { await app.setSession(accountA) }
+        await prompt.waitUntilAsked(2)
+        XCTAssertEqual(askedDuringRequest, 1)
+        XCTAssertFalse(GuestCheckURLProtocol.didAnswerConvert)
+        GuestCheckURLProtocol.releaseConvert()
+        await first.value
+
+        XCTAssertEqual(app.disownedGuestCheckCount, 1)
+        XCTAssertEqual(sent.map(\.sessionId), ["check-a"])
+        XCTAssertEqual(GuestCheckRecord.load(), GuestCheckRecord())
+    }
+
     func testBothAccountsKeepTheirOwnFailedTransfer() async {
         prompt.answers = [.mine, .mine]
         GuestCheckURLProtocol.convertStatus = 500
@@ -303,6 +331,31 @@ final class GuestCheckOwnerTests: XCTestCase {
         app.session = accountB
         await model.optimize(appState: app)
         XCTAssertEqual(uploads, 0)
+    }
+
+    /// The last gate: whatever happened before, nothing on Home is uploaded into an
+    /// account while the check it came from has no answer, or after a no.
+    func testHomeUploadsNothingUntilTheQuestionIsAnsweredYes() async throws {
+        let source = try makePDF()
+        defer { try? FileManager.default.removeItem(at: source) }
+        for (answers, expected) in [([GuestCheckAnswer.unanswered], 0), ([.notMine], 0), ([.mine], 1)] {
+            var uploads = 0
+            let model = TailorViewModel(uploader: { _, _, _, _ in
+                uploads += 1
+                throw URLError(.cancelled)
+            }, track: { _ in }, apiClient: makeClient())
+            model.useLibraryResume(localURL: source, displayName: "resume.pdf")
+            model.jobDescription = longJob
+            app.session = accountB
+            app.storeAnonymousATSSessionId("check-1")
+            prompt.answers = answers
+
+            await model.optimize(appState: app)
+
+            XCTAssertEqual(uploads, expected, "\(answers)")
+            XCTAssertNil(model.errorMessage)
+            XCTAssertFalse(model.isOptimizing)
+        }
     }
 
     func testDroppingGuestWorkKeepsAPersonsFileWithTheSameName() throws {
@@ -495,13 +548,20 @@ private final class PromptStub: GuestCheckOwnerPrompting {
 
     func ask() async -> GuestCheckAnswer {
         timesAsked += 1
-        guard holdsAnswer else { return answers.isEmpty ? .unanswered : answers.removeFirst() }
+        guard holdsAnswer else {
+            wakeWaiters()
+            return answers.isEmpty ? .unanswered : answers.removeFirst()
+        }
         return await withCheckedContinuation { continuation in
             held = continuation
-            let ready = waiters.filter { $0.count <= timesAsked }
-            waiters.removeAll { $0.count <= timesAsked }
-            ready.forEach { $0.continuation.resume() }
+            wakeWaiters()
         }
+    }
+
+    private func wakeWaiters() {
+        let ready = waiters.filter { $0.count <= timesAsked }
+        waiters.removeAll { $0.count <= timesAsked }
+        ready.forEach { $0.continuation.resume() }
     }
 
     func waitUntilAsked(_ count: Int) async {
@@ -543,6 +603,15 @@ private final class GuestCheckURLProtocol: URLProtocol {
     /// Runs on the main actor before the convert route answers.
     nonisolated(unsafe) static var onConvert: (@MainActor () -> Void)?
 
+    /// Keeps the convert request unanswered until `releaseConvert()`.
+    nonisolated(unsafe) static var holdsConvert = false
+    nonisolated(unsafe) static var didAnswerConvert = false
+    nonisolated(unsafe) private static var heldAnswer: (() -> Void)?
+    static func releaseConvert() {
+        let answer = lock.withLock { defer { heldAnswer = nil; holdsConvert = false }; return heldAnswer }
+        answer?()
+    }
+
     static var sent: [Sent] { lock.withLock { recorded } }
     static var checkSessionHeaders: [String?] { lock.withLock { checkHeaders } }
     static func reset() {
@@ -552,6 +621,8 @@ private final class GuestCheckURLProtocol: URLProtocol {
         }
         convertStatus = 200
         onConvert = nil
+        holdsConvert = false
+        didAnswerConvert = false
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -578,6 +649,19 @@ private final class GuestCheckURLProtocol: URLProtocol {
                 DispatchQueue.main.sync { MainActor.assumeIsolated { onConvert() } }
             }
         }
+        if request.url?.path == "/api/public/convert-session" {
+            let held = Self.lock.withLock {
+                guard Self.holdsConvert else { return false }
+                Self.heldAnswer = { [self] in respond(status) }
+                return true
+            }
+            if held { return }
+            Self.didAnswerConvert = true
+        }
+        respond(status)
+    }
+
+    private func respond(_ status: Int) {
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(#"{"success":true}"#.utf8))

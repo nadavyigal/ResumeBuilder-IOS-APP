@@ -170,7 +170,8 @@ final class AppState {
     private let authClient: any AuthClient
     private let consentCenter: AIConsentCenter
     private let guestCheckPrompt: any GuestCheckOwnerPrompting
-    @ObservationIgnored private var isBringingInGuestCheck = false
+    @ObservationIgnored private var isAskingAboutGuestCheck = false
+    @ObservationIgnored private var isSendingGuestChecks = false
     private var refreshTask: Task<String, Error>?
 
     init(
@@ -741,39 +742,48 @@ final class AppState {
     /// says it is theirs. The saved id proves only that the check was made on this
     /// device, and the next person to sign in here may be someone else.
     ///
-    /// Called at sign-in and once at launch.
+    /// Called at sign-in, at launch and when the app comes back to the front.
     func convertAnonymousSessionIfNeeded() async {
-        guard !isBringingInGuestCheck else { return }
-        isBringingInGuestCheck = true
-        defer { isBringingInGuestCheck = false }
+        // The question never waits for a request: one may still be out for the
+        // account that was signed in before.
+        await askWhoseGuestCheckItIs()
+        guard !isSendingGuestChecks else { return }
+        isSendingGuestChecks = true
+        defer { isSendingGuestChecks = false }
 
-        // One try per check: a failed one waits for the next launch or sign-in.
+        // One try per check: a failed one waits for the next call.
         var tried: Set<String> = []
-        var canAsk = true
-        // The account and the check can both change at every await, so each turn reads them again.
-        while let account = session, account.isAccountSession {
-            // The question comes first. Until it is answered Home may still hold another
-            // person's résumé, so no slow request may run before it.
-            if canAsk, let checkId = guestChecks.waiting {
-                let generation = sessionGeneration
-                let answer = await guestCheckPrompt.ask()
-                // An answer counts only for the account and the check it was given for.
-                if answer == .unanswered {
-                    canAsk = false
-                } else if sessionGeneration == generation, guestChecks.waiting == checkId {
-                    if answer == .mine {
-                        guestChecks.confirmWaiting(for: account.userId)
-                    } else {
-                        disownWaitingGuestCheck()
-                    }
-                }
-            } else if let checkId = guestChecks.confirmed[account.userId]?.first(where: { !tried.contains($0) }) {
-                tried.insert(checkId)
-                await sendGuestCheck(checkId, confirmedForUserId: account.userId)
-            } else {
-                return
-            }
+        // The account can change at every await, so each turn reads it again.
+        while let account = session, account.isAccountSession,
+              let checkId = guestChecks.confirmed[account.userId]?.first(where: { !tried.contains($0) }) {
+            tried.insert(checkId)
+            await sendGuestCheck(checkId, confirmedForUserId: account.userId)
+            await askWhoseGuestCheckItIs()
         }
+    }
+
+    /// Asks about the waiting check, if there is one and an account is signed in.
+    ///
+    /// False means the résumé and job on Home may be another person's and must not be
+    /// uploaded: the answer was no, or there is no answer yet.
+    @discardableResult
+    func askWhoseGuestCheckItIs() async -> Bool {
+        while let account = session, account.isAccountSession, let checkId = guestChecks.waiting {
+            guard !isAskingAboutGuestCheck else { return false }
+            isAskingAboutGuestCheck = true
+            let generation = sessionGeneration
+            let answer = await guestCheckPrompt.ask()
+            isAskingAboutGuestCheck = false
+            guard answer != .unanswered else { return false }
+            // An answer counts only for the account and the check it was given for.
+            guard sessionGeneration == generation, guestChecks.waiting == checkId else { continue }
+            guard answer == .mine else {
+                disownWaitingGuestCheck()
+                return false
+            }
+            guestChecks.confirmWaiting(for: account.userId)
+        }
+        return true
     }
 
     /// A failure keeps the check and the yes, for this account only.

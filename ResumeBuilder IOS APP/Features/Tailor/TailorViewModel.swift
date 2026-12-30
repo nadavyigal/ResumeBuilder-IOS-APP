@@ -281,6 +281,9 @@ final class TailorViewModel {
         appState: AppState,
         forceFresh: Bool = false
     ) async throws -> ResumeUploadResponse? {
+        // The one place Home uploads from. Quiet when refused: the person just said
+        // the check is not theirs, or the question could not be shown yet.
+        guard await appState.askWhoseGuestCheckItIs() else { throw CancellationError() }
         guard let selectedResumeURL else {
             errorMessage = NSLocalizedString("Choose a PDF resume first.", comment: "")
             return nil
