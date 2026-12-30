@@ -161,12 +161,17 @@ final class TailorViewModel {
         return lower.contains("resume not found") || lower.contains("job description not found")
     }
 
+    /// Where the app keeps its own copy of the picked file.
+    private static func pickedCopyURL(fileExtension: String) -> URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("picked_resume.\(fileExtension)")
+    }
+
     /// Copies the picked PDF into the sandbox temp dir and sets the URL + name.
     func cachePickedFile(url: URL, source: String = "unknown") {
         let filename = url.lastPathComponent
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let ext = url.pathExtension.isEmpty ? "pdf" : url.pathExtension.lowercased()
-        let dest = docs.appendingPathComponent("picked_resume.\(ext)")
+        let dest = Self.pickedCopyURL(fileExtension: ext)
 
         let didAccess = url.startAccessingSecurityScopedResource()
         defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
@@ -258,7 +263,8 @@ final class TailorViewModel {
     /// someone else's, so "Continue to optimize" cannot put them in this account.
     func dropGuestWork() {
         // Only the app's own copy (`cachePickedFile`). The person's file stays.
-        if let url = selectedResumeURL, url.deletingPathExtension().lastPathComponent == "picked_resume" {
+        if let url = selectedResumeURL,
+           url.standardizedFileURL == Self.pickedCopyURL(fileExtension: url.pathExtension).standardizedFileURL {
             try? FileManager.default.removeItem(at: url)
         }
         selectedResumeURL = nil

@@ -749,23 +749,29 @@ final class AppState {
 
         // One try per check: a failed one waits for the next launch or sign-in.
         var tried: Set<String> = []
+        var canAsk = true
         // The account and the check can both change at every await, so each turn reads them again.
         while let account = session, account.isAccountSession {
-            if let checkId = guestChecks.confirmed[account.userId]?.first(where: { !tried.contains($0) }) {
+            // The question comes first. Until it is answered Home may still hold another
+            // person's résumé, so no slow request may run before it.
+            if canAsk, let checkId = guestChecks.waiting {
+                let generation = sessionGeneration
+                let answer = await guestCheckPrompt.ask()
+                // An answer counts only for the account and the check it was given for.
+                if answer == .unanswered {
+                    canAsk = false
+                } else if sessionGeneration == generation, guestChecks.waiting == checkId {
+                    if answer == .mine {
+                        guestChecks.confirmWaiting(for: account.userId)
+                    } else {
+                        disownWaitingGuestCheck()
+                    }
+                }
+            } else if let checkId = guestChecks.confirmed[account.userId]?.first(where: { !tried.contains($0) }) {
                 tried.insert(checkId)
                 await sendGuestCheck(checkId, confirmedForUserId: account.userId)
-                continue
-            }
-            guard let checkId = guestChecks.waiting else { return }
-            let generation = sessionGeneration
-            let answer = await guestCheckPrompt.ask()
-            guard answer != .unanswered else { return }
-            // An answer counts only for the account and the check it was given for.
-            guard sessionGeneration == generation, guestChecks.waiting == checkId else { continue }
-            if answer == .mine {
-                guestChecks.confirmWaiting(for: account.userId)
             } else {
-                disownWaitingGuestCheck()
+                return
             }
         }
     }

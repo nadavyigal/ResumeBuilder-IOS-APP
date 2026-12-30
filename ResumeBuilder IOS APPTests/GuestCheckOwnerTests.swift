@@ -140,6 +140,42 @@ final class GuestCheckOwnerTests: XCTestCase {
         XCTAssertEqual(confirmedChecks, [:])
     }
 
+    /// While a slow request runs, Home still offers the other person's résumé.
+    func testTheQuestionIsAskedBeforeAnOlderTransferIsTriedAgain() async {
+        app.storeAnonymousATSSessionId("check-a")
+        prompt.answers = [.mine]
+        GuestCheckURLProtocol.convertStatus = 500
+        await app.setSession(accountA)
+        app.signOut()
+        GuestCheckURLProtocol.reset()
+        app.storeAnonymousATSSessionId("check-b")
+        prompt.holdsAnswer = true
+
+        let signIn = Task { await app.setSession(accountA) }
+        await prompt.waitUntilAsked(2)
+        XCTAssertEqual(sent, [])
+        prompt.answerHeld(.notMine)
+        await signIn.value
+
+        XCTAssertEqual(app.disownedGuestCheckCount, 1)
+        XCTAssertEqual(sent.map(\.sessionId), ["check-a"])
+    }
+
+    func testAQuestionThatCouldNotBeShownDoesNotHoldBackAnOlderTransfer() async {
+        app.storeAnonymousATSSessionId("check-a")
+        prompt.answers = [.mine, .unanswered]
+        GuestCheckURLProtocol.convertStatus = 500
+        await app.setSession(accountA)
+        app.signOut()
+        GuestCheckURLProtocol.reset()
+        app.storeAnonymousATSSessionId("check-b")
+
+        await app.setSession(accountA)
+
+        XCTAssertEqual(sent.map(\.sessionId), ["check-a"])
+        XCTAssertEqual(savedCheck, "check-b")
+    }
+
     func testBothAccountsKeepTheirOwnFailedTransfer() async {
         prompt.answers = [.mine, .mine]
         GuestCheckURLProtocol.convertStatus = 500
@@ -267,6 +303,21 @@ final class GuestCheckOwnerTests: XCTestCase {
         app.session = accountB
         await model.optimize(appState: app)
         XCTAssertEqual(uploads, 0)
+    }
+
+    func testDroppingGuestWorkKeepsAPersonsFileWithTheSameName() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let theirs = folder.appendingPathComponent("picked_resume.pdf")
+        try Data("x".utf8).write(to: theirs)
+        let model = TailorViewModel(track: { _ in }, apiClient: makeClient())
+        model.useLibraryResume(localURL: theirs, displayName: "picked_resume.pdf")
+
+        model.dropGuestWork()
+
+        XCTAssertNil(model.selectedResumeURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: theirs.path))
     }
 
     func testAnAnswerGivenAfterTheAccountChangedIsNotUsed() async {
