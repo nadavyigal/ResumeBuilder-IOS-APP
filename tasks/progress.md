@@ -1,9 +1,9 @@
 # 2026-12-30: 1.6.4 (45) uploaded to TestFlight
 
-Current Phase: 1.6.3 (44) is live. 1.6.4 (45) is on TestFlight. Not submitted for review.
-Active Story: App Review texts drafted in docs/qa/2026-12-30-asc-1.6.4-submission.md; review account checked.
-Next Recommended Story: Create version 1.6.4 in App Store Connect, attach build 45, submit on the founder's yes.
-Blockers: App Store Connect sign-in and the submit approval are the founder's.
+Current Phase: 1.6.3 (44) is live. 1.6.4 (45) is a saved App Store Connect draft. Not submitted for review.
+Active Story: Draft 1.6.4 saved: build 45, What's New, corrected review notes. Read back after reload.
+Next Recommended Story: Founder switches the review login to the +review account, then submit on the founder's yes.
+Blockers: Saved review login (+review2) has 13 paid downloads, so the purchase sheet will not appear as the notes say.
 Last Validation: 787 tests, 11 skipped, 0 failures. Founder reports build 45 works on the phone, 2026-12-30.
 Last Updated: 2026-12-30
 
