@@ -69,7 +69,7 @@ final class TailorViewModel {
         _ token: String
     ) async throws -> ResumeUploadResponse
 
-    private let apiClient = RuntimeServices.sharedAPIClient
+    private let apiClient: APIClient
     private let optimizationService: any ResumeOptimizationServiceProtocol
     private let uploader: ResumeUploader
     /// Analytics sink, injected in tests. Production sends to PostHog.
@@ -92,8 +92,10 @@ final class TailorViewModel {
         optimizationService: any ResumeOptimizationServiceProtocol = RuntimeServices.resumeOptimizationService(),
         uploader: ResumeUploader? = nil,
         track: (@MainActor (AnalyticsEvent) -> Void)? = nil,
-        optimizationStillExists: OptimizationLookup? = nil
+        optimizationStillExists: OptimizationLookup? = nil,
+        apiClient: APIClient = RuntimeServices.sharedAPIClient
     ) {
+        self.apiClient = apiClient
         self.optimizationService = optimizationService
         self.track = track ?? { AnalyticsService.shared.track($0) }
         self.optimizationStillExists = optimizationStillExists ?? { optimizationId, appState in
@@ -552,7 +554,10 @@ final class TailorViewModel {
                 resumeURL: selectedResumeURL,
                 jobDescription: jobInput.normalizedDescription,
                 jobDescriptionURL: jobInput.normalizedURL,
-                sessionId: appState.anonymousATSSessionId
+                // The server gives every check its own id. It brings in the newest check
+                // under an id, so with a reused one a yes for this résumé could bring in
+                // the résumé the next person checks on this phone.
+                sessionId: nil
             )
             // A result that lands after Cancel is not shown: the user left the check.
             guard !Task.isCancelled else { return }

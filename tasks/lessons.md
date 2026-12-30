@@ -3,6 +3,14 @@
 **Rule:** Match the actor isolation of the app's offer helpers when adding XCTest cases to the separate test target.
 **Why:** The app target defaults to MainActor. The new per-download tests called those helpers synchronously from a nonisolated test case. The app built while the test target failed to compile.
 
+## 2026-12-30: A system alert ignores the app's own Hebrew switch
+
+`UIAlertController` aligns its text by the phone's language. With Hebrew chosen inside the
+app on an English phone, the words were Hebrew but sat on the left, and
+`traitOverrides.layoutDirection` on the window did not change it.
+Rule: a prompt whose Hebrew matters is a SwiftUI view that gets `layoutDirection` and
+`locale` from `LocalizationManager`, with a Hebrew screenshot taken on an English phone.
+
 ## 2026-12-03: Place new account behavior in the V2 feature tree
 
 **Category:** iOS architecture.
