@@ -2,7 +2,7 @@
 
 Current Phase: 1.6.4 (45) is in App Review: Waiting for Review since 2026-12-30 08:30. 1.6.3 (44) is live.
 Active Story: 1.6.4 submitted on the founder's yes. Releases automatically to all users after approval.
-Next Recommended Story: Read Apple's answer. After release, check the public App Store version and save an application on it.
+Next Recommended Story: Read Apple's answer and check 1.6.4 live. Next version: use the description and keywords in docs/aso/2026-12-24-us-listing-pack.md.
 Blockers: None. Waiting for Apple, up to 48 hours.
 Last Validation: 787 tests, 11 skipped, 0 failures. Founder reports build 45 works on the phone, 2026-12-30.
 Last Updated: 2026-12-30

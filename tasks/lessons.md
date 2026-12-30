@@ -463,6 +463,13 @@ A mature D7 denominator also needs an upper conversion bound. Test generated que
 **Rule:** Keep `.fileImporter allowedContentTypes` in sync with what preflight/backend actually accept — a picker narrower than the parser silently blocks valid users with no analytics signal.
 **Why:** The picker was `[.pdf]` while `UploadFilePreflight` already accepted `.docx` (proven by `ScanViewModelTests.testDocxMimeTypeRecognizedByPreflight`), so Word-resume users couldn't even select their file and dropped invisibly.
 
+### 2026-12-21 Save Application
+
+**Date:** 2026-12-21
+**Category:** SwiftUI
+**Rule:** Use an item-driven sheet when the sheet requires a model created on tap.
+**Why:** A separate presentation flag can open a sheet whose content still sees a nil model.
+
 ### 2026-06-23 (WP-12 Stories 2-4)
 **Category:** Build
 **Rule:** `try? decodeIfPresent(T.self, forKey:)` returns `Optional<Optional<T>>`; flatten with `(try? ...) ?? nil` before `if let`, not the double-binding pattern `if let x = ..., let x`.
