@@ -1,22 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { corsHeaders, deleteAuthenticatedAccount, jsonResponse } from "./account-deletion.ts";
 
 // Account deletion endpoint required by App Store Guideline 5.1.1(v).
-// Validates the caller's JWT, removes all rows owned by the user across
-// public tables (children cascade from their parents), then deletes the
-// auth user itself via the admin API.
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
-function jsonResponse(status: number, body: Record<string, unknown>): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
+// Validates the caller's JWT, removes the user's uploaded files, removes the
+// rows that hold the résumé and job text, then deletes the auth user.
+// Guest checks without an account are not handled here; they expire after 7 days.
 
 // The legacy SUPABASE_SERVICE_ROLE_KEY leaked and is being retired (2026-11-22).
 // Supabase injects the new secret keys as a JSON object keyed by name.
@@ -60,59 +48,9 @@ Deno.serve(async (req) => {
   }
   const userId = userData.user.id;
 
-  const failures: string[] = [];
-
-  async function wipe(table: string, column: string) {
-    const { error } = await admin.from(table).delete().eq(column, userId);
-    // Ignore "relation does not exist" so schema drift never blocks the rest.
-    if (error && error.code !== "42P01") {
-      failures.push(`${table}.${column}: ${error.message}`);
-    }
-  }
-
-  // Order matters only loosely: most children cascade from these parents.
-  const userTables: Array<[string, string]> = [
-    ["device_tokens", "user_id"],
-    ["events", "user_id"],
-    ["credit_transactions", "user_id"],
-    ["agent_shadow_logs", "user_id"],
-    ["anonymous_ats_scores", "user_id"],
-    ["applications", "user_id"],
-    ["expert_workflow_runs", "user_id"],
-    ["application_expert_reports", "user_id"],
-    ["chat_sessions", "user_id"],
-    ["content_modifications", "user_id"],
-    ["style_customization_history", "user_id"],
-    ["ai_threads", "user_id"],
-    ["design_assignments", "user_id"],
-    ["resume_design_assignments", "user_id"],
-    ["optimization_review_runs", "user_id"],
-    ["optimizations", "user_id"],
-    ["job_descriptions", "user_id"],
-    ["resumes", "user_id"],
-    ["conversations", "profile_id"],
-    ["plans", "profile_id"],
-    ["idempotency_keys", "profile_id"],
-    ["profiles", "user_id"],
-    ["profiles", "auth_user_id"],
-  ];
-  for (const [table, column] of userTables) {
-    await wipe(table, column);
-  }
-
-  if (failures.length > 0) {
-    console.error("[delete_account] partial failure", { userId, failures });
-    return jsonResponse(500, {
-      error: "Some account data could not be deleted. Please try again.",
-    });
-  }
-
-  const { error: deleteUserError } = await admin.auth.admin.deleteUser(userId);
-  if (deleteUserError) {
-    console.error("[delete_account] auth user deletion failed", deleteUserError);
-    return jsonResponse(500, { error: "Account data was removed but the account could not be deleted. Please try again." });
-  }
-
-  console.log("[delete_account] account deleted", { userId });
-  return jsonResponse(200, { success: true });
+  return deleteAuthenticatedAccount(userId, {
+    bucket: (name) => admin.storage.from(name),
+    wipe: (table, column, id) => admin.from(table).delete().eq(column, id),
+    deleteUser: (id) => admin.auth.admin.deleteUser(id),
+  });
 });

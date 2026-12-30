@@ -1,3 +1,9 @@
+# 2026-12-20: Account deletion storage checks, draft #218
+
+Merged main 4baebaa into the draft. Walk every folder and verify all three prefixes are empty before deleting rows or the Auth user. Storage errors return HTTP 500 for retry.
+Validation: Deno type check and 10 tests passed. Fast script passed 20 Python tests, then CoreSimulator was unavailable to the shell. Separate Xcode build-for-testing passed on iPhone 17 (iOS 26.5).
+Pending: two independent reviews of the updated head and a green fast script. No deployment or migration.
+
 # 2026-12-20: check.sh runs the suite in English
 
 Current Phase: 1.6.3 live (App Store lookup 2026-12-16). Wave 2 follow-up: #260 P2 review finding.
@@ -381,5 +387,11 @@ Next Recommended Story: S5 analytics contract and the saved PostHog funnel.
 Blockers: founder yes to apply the S1 migration; ASC products before Sandbox (S6); one Xcode run for the 10 StoreKitSessionTests; LinkedIn steps not checked on a real iPhone.
 Last Validation: at 3d36920: Release build (generic iOS Simulator) succeeds; full suite 678 tests, 0 failures, 11 skipped, iPhone 17 Pro, iOS 26.5.
 Last Updated: 2026-10-30
+
+# 2026-10-26: Account deletion removes résumé files
+
+Status: draft PR, not deployed. Branch `feat/account-deletion-removes-files` from main e7a5e36.
+Guest checks stay for 7 days, then the existing daily purge deletes them. Account résumé text, job text and saved résumés stay until Delete Account. Delete Account now also removes the files in resume-uploads, resume-exports and applications.
+Last Validation: 3 node tests in supabase/functions/delete_account. The function is not deployed.
 
 Older entries: [tasks/archive/progress-to-2026-10-29.md](archive/progress-to-2026-10-29.md).
