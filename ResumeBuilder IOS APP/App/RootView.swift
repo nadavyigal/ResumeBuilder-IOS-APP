@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -19,6 +20,11 @@ struct RootView: View {
             guard appState.hasBootstrappedSession, appState.isAuthenticated else { return }
             await appState.convertAnonymousSessionIfNeeded()
             await appState.refreshCredits()
+        }
+        // A sign-in that finished in the background could not show the question.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, appState.hasBootstrappedSession else { return }
+            Task { await appState.convertAnonymousSessionIfNeeded() }
         }
     }
 }

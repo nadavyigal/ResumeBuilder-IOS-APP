@@ -5083,6 +5083,17 @@
         }
       }
     },
+    "If it is, we add that resume and job post to this account." : {
+      "comment" : "Under the question about whose resume check this is",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אם כן, נוסיף לחשבון הזה את קורות החיים ואת המשרה שנבדקו."
+          }
+        }
+      }
+    },
     "If you confirm" : {
       "localizations" : {
         "he" : {
@@ -5402,6 +5413,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "כתובת לא תקינה לנקודת קצה: %@"
+          }
+        }
+      }
+    },
+    "Is the resume check on this device yours?" : {
+      "comment" : "Asked after sign-in, before a free check made while signed out is added to the account",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הבדיקה שנעשתה במכשיר הזה היא שלכם?"
           }
         }
       }
@@ -6478,6 +6500,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "אין קובץ בהישג יד?"
+          }
+        }
+      }
+    },
+    "No, it's someone else's" : {
+      "comment" : "The resume check on this device is not mine",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא, היא של מישהו אחר"
           }
         }
       }
@@ -11445,6 +11478,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "כן, להוסיף"
+          }
+        }
+      }
+    },
+    "Yes, add it to my account" : {
+      "comment" : "The resume check on this device is mine",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כן, להוסיף לחשבון שלי"
           }
         }
       }

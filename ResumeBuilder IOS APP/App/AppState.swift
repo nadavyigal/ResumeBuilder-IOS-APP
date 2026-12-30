@@ -93,7 +93,15 @@ final class AppState {
     /// Me opens its sign-in sheet. A counter, not a flag, so neither view has to
     /// clear it before the other has seen it.
     private(set) var signInRequestCount = 0
-    var anonymousATSSessionId: String?
+    /// Every change is saved at once, as one value.
+    private var guestChecks = GuestCheckRecord() {
+        didSet { guestChecks.save() }
+    }
+    /// The free check nobody has answered for yet.
+    var anonymousATSSessionId: String? { guestChecks.waiting }
+    /// Goes up when the person signed in says the check on this device is not theirs.
+    /// Home then drops the résumé, job and score it still holds from that check.
+    private(set) var disownedGuestCheckCount = 0
     var creditsBalance: Int = 0
     @ObservationIgnored private var creditsReadGeneration: UInt64 = 0
     /// Pro as the server last reported it; nil before the first read or
@@ -128,7 +136,6 @@ final class AppState {
 
     nonisolated static let latestOptimizationKey = "latest_optimization_id"
     nonisolated static let exportCompletionKey = "last_export_completion"
-    nonisolated static let anonymousConversionPendingKey = "anonymous_conversion_pending"
     nonisolated static let optimizationJobURLsKey = "optimization_job_urls"
     nonisolated static let optimizationReviewIdsKey = "optimization_review_ids"
     nonisolated static let submitPackageRecordsKey = "submit_package_records"
@@ -162,15 +169,19 @@ final class AppState {
     private let optimizationHistoryService: any OptimizationHistoryServiceProtocol
     private let authClient: any AuthClient
     private let consentCenter: AIConsentCenter
-    private let anonymousSessionKey = "anonymous_ats_session_id"
+    private let guestCheckPrompt: any GuestCheckOwnerPrompting
+    @ObservationIgnored private var isAskingAboutGuestCheck = false
+    @ObservationIgnored private var isSendingGuestChecks = false
     private var refreshTask: Task<String, Error>?
 
     init(
         optimizationHistoryService: any OptimizationHistoryServiceProtocol = OptimizationHistoryService(),
         authClient: any AuthClient = AuthService.shared,
         consentCenter: AIConsentCenter = .shared,
-        apiClient: APIClient = RuntimeServices.sharedAPIClient
+        apiClient: APIClient = RuntimeServices.sharedAPIClient,
+        guestCheckPrompt: (any GuestCheckOwnerPrompting)? = nil
     ) {
+        self.guestCheckPrompt = guestCheckPrompt ?? GuestCheckOwnerPrompt()
         self.apiClient = apiClient
         self.optimizationHistoryService = optimizationHistoryService
         self.authClient = authClient
@@ -229,7 +240,8 @@ final class AppState {
                 consentCenter.carryGuestConsent(toAnonymousUserId: session.userId)
             }
         }
-        anonymousATSSessionId = UserDefaults.standard.string(forKey: anonymousSessionKey)
+        GuestCheckRecord.dropOldKeys()
+        guestChecks = GuestCheckRecord.load()
         // Legacy bare IDs have no verified owner. Recover those from account
         // history instead of exposing them while the history request is pending.
         let savedOptimization = UserDefaults.standard.dictionary(forKey: Self.latestOptimizationKey)
@@ -249,9 +261,6 @@ final class AppState {
     func bootstrapAndRefreshSession() async {
         bootstrap()
         await refreshSessionIfNeeded()
-        if UserDefaults.standard.bool(forKey: Self.anonymousConversionPendingKey) {
-            await convertAnonymousSessionIfNeeded()
-        }
         await reconcileLatestOptimization()
         hasBootstrappedSession = true
         // Best-effort and after the launch gate: a slow consent endpoint must
@@ -711,8 +720,14 @@ final class AppState {
 
     func storeAnonymousATSSessionId(_ sessionId: String?) {
         guard let sessionId, !sessionId.isEmpty else { return }
-        anonymousATSSessionId = sessionId
-        UserDefaults.standard.set(sessionId, forKey: anonymousSessionKey)
+        guestChecks.add(sessionId)
+    }
+
+    private func disownWaitingGuestCheck() {
+        guestChecks.waiting = nil
+        hasUploadedResumeThisSession = false
+        hasAddedJobThisSession = false
+        disownedGuestCheckCount += 1
     }
 
     func clearPendingSharedJobURL() {
@@ -723,21 +738,69 @@ final class AppState {
         apiClient.supabaseIdentityDebugSummary(session: session)
     }
 
+    /// Brings a free check made while signed out into the account, after the person
+    /// says it is theirs. The saved id proves only that the check was made on this
+    /// device, and the next person to sign in here may be someone else.
+    ///
+    /// Called at sign-in, at launch and when the app comes back to the front.
     func convertAnonymousSessionIfNeeded() async {
-        guard let token = session?.accessToken,
-              let sessionId = anonymousATSSessionId else { return }
+        // The question never waits for a request: one may still be out for the
+        // account that was signed in before.
+        await askWhoseGuestCheckItIs()
+        guard !isSendingGuestChecks else { return }
+        isSendingGuestChecks = true
+        defer { isSendingGuestChecks = false }
+
+        // One try per check: a failed one waits for the next call.
+        var tried: Set<String> = []
+        // The account can change at every await, so each turn reads it again.
+        while let account = session, account.isAccountSession,
+              let checkId = guestChecks.confirmed[account.userId]?.first(where: { !tried.contains($0) }) {
+            tried.insert(checkId)
+            await sendGuestCheck(checkId, confirmedForUserId: account.userId)
+            await askWhoseGuestCheckItIs()
+        }
+    }
+
+    /// Asks about the waiting check, if there is one and an account is signed in.
+    ///
+    /// False means the résumé and job on Home may be another person's and must not be
+    /// uploaded: the answer was no, or there is no answer yet.
+    @discardableResult
+    func askWhoseGuestCheckItIs() async -> Bool {
+        while let account = session, account.isAccountSession, let checkId = guestChecks.waiting {
+            guard !isAskingAboutGuestCheck else { return false }
+            isAskingAboutGuestCheck = true
+            let generation = sessionGeneration
+            let answer = await guestCheckPrompt.ask()
+            isAskingAboutGuestCheck = false
+            guard answer != .unanswered else { return false }
+            // An answer counts only for the account and the check it was given for.
+            guard sessionGeneration == generation, guestChecks.waiting == checkId else { continue }
+            guard answer == .mine else {
+                disownWaitingGuestCheck()
+                return false
+            }
+            guestChecks.confirmWaiting(for: account.userId)
+        }
+        return true
+    }
+
+    /// A failure keeps the check and the yes, for this account only.
+    private func sendGuestCheck(_ checkId: String, confirmedForUserId userId: String) async {
+        guard let token = session?.accessToken else { return }
         do {
             let _: APIStatusResponse = try await apiClient.postJSON(
                 endpoint: .convertAnonymousSession,
-                body: ["sessionId": sessionId],
+                body: ["sessionId": checkId, "confirmedForUserId": userId],
                 token: token
             )
-            anonymousATSSessionId = nil
-            UserDefaults.standard.removeObject(forKey: anonymousSessionKey)
-            UserDefaults.standard.set(false, forKey: Self.anonymousConversionPendingKey)
+        } catch APIClientError.serverError(status: 404, _) {
+            // No such check, or it is in another account already: nothing to try again.
         } catch {
-            UserDefaults.standard.set(true, forKey: Self.anonymousConversionPendingKey)
+            return
         }
+        guestChecks.remove(checkId, for: userId)
     }
 
     func refreshSessionIfNeeded() async {

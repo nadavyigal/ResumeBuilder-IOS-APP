@@ -1,3 +1,12 @@
+# 2026-12-30: Ask whose free check it is after sign-in
+
+Current Phase: 1.6.4 (45) is in App Review. 1.6.3 (44) is live. This change is for the version after.
+Active Story: PR #272: after sign-in the app asks whose free check it is. A no also clears Home.
+Next Recommended Story: Founder decides on merging #272. Then try yes and no on a real iPhone.
+Blockers: Overlaps draft PR #266 in AppState.swift; whichever merges second needs a small conflict fix.
+Last Validation: scripts/check.sh on 1d3ec3b: 814 tests run, 11 skipped, 0 failures. Not tried on a real iPhone.
+Last Updated: 2026-12-30
+
 # 2026-12-30: 1.6.4 (45) uploaded to TestFlight
 
 Current Phase: 1.6.4 (45) is in App Review: Waiting for Review since 2026-12-30 08:30. 1.6.3 (44) is live.

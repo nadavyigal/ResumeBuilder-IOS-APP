@@ -69,7 +69,7 @@ final class TailorViewModel {
         _ token: String
     ) async throws -> ResumeUploadResponse
 
-    private let apiClient = RuntimeServices.sharedAPIClient
+    private let apiClient: APIClient
     private let optimizationService: any ResumeOptimizationServiceProtocol
     private let uploader: ResumeUploader
     /// Analytics sink, injected in tests. Production sends to PostHog.
@@ -92,8 +92,10 @@ final class TailorViewModel {
         optimizationService: any ResumeOptimizationServiceProtocol = RuntimeServices.resumeOptimizationService(),
         uploader: ResumeUploader? = nil,
         track: (@MainActor (AnalyticsEvent) -> Void)? = nil,
-        optimizationStillExists: OptimizationLookup? = nil
+        optimizationStillExists: OptimizationLookup? = nil,
+        apiClient: APIClient = RuntimeServices.sharedAPIClient
     ) {
+        self.apiClient = apiClient
         self.optimizationService = optimizationService
         self.track = track ?? { AnalyticsService.shared.track($0) }
         self.optimizationStillExists = optimizationStillExists ?? { optimizationId, appState in
@@ -159,12 +161,17 @@ final class TailorViewModel {
         return lower.contains("resume not found") || lower.contains("job description not found")
     }
 
+    /// Where the app keeps its own copy of the picked file.
+    private static func pickedCopyURL(fileExtension: String) -> URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("picked_resume.\(fileExtension)")
+    }
+
     /// Copies the picked PDF into the sandbox temp dir and sets the URL + name.
     func cachePickedFile(url: URL, source: String = "unknown") {
         let filename = url.lastPathComponent
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let ext = url.pathExtension.isEmpty ? "pdf" : url.pathExtension.lowercased()
-        let dest = docs.appendingPathComponent("picked_resume.\(ext)")
+        let dest = Self.pickedCopyURL(fileExtension: ext)
 
         let didAccess = url.startAccessingSecurityScopedResource()
         defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
@@ -252,12 +259,31 @@ final class TailorViewModel {
         uploadIdentity = nil
     }
 
+    /// Forgets the résumé, job and score of a check the signed-in person said is
+    /// someone else's, so "Continue to optimize" cannot put them in this account.
+    func dropGuestWork() {
+        // Only the app's own copy (`cachePickedFile`). The person's file stays.
+        if let url = selectedResumeURL,
+           url.standardizedFileURL == Self.pickedCopyURL(fileExtension: url.pathExtension).standardizedFileURL {
+            try? FileManager.default.removeItem(at: url)
+        }
+        selectedResumeURL = nil
+        selectedResumeName = nil
+        prepareForAnotherJob()
+        resetUploadCache()
+        fitPreview = nil
+        needsPastedJobDescription = false
+    }
+
     /// Uploads the résumé and job, or reuses the last upload when the file, the
     /// job and the identity are all unchanged. `forceFresh` skips the reuse.
     func ensureUploadedResumeForCurrentJob(
         appState: AppState,
         forceFresh: Bool = false
     ) async throws -> ResumeUploadResponse? {
+        // The one place Home uploads from. Quiet when refused: the person just said
+        // the check is not theirs, or the question could not be shown yet.
+        guard await appState.askWhoseGuestCheckItIs() else { throw CancellationError() }
         guard let selectedResumeURL else {
             errorMessage = NSLocalizedString("Choose a PDF resume first.", comment: "")
             return nil
@@ -552,7 +578,10 @@ final class TailorViewModel {
                 resumeURL: selectedResumeURL,
                 jobDescription: jobInput.normalizedDescription,
                 jobDescriptionURL: jobInput.normalizedURL,
-                sessionId: appState.anonymousATSSessionId
+                // The server gives every check its own id. It brings in the newest check
+                // under an id, so with a reused one a yes for this résumé could bring in
+                // the résumé the next person checks on this phone.
+                sessionId: nil
             )
             // A result that lands after Cancel is not shown: the user left the check.
             guard !Task.isCancelled else { return }
