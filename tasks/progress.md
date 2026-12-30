@@ -1,3 +1,12 @@
+# 2026-12-30: 1.6.4 (45) uploaded to TestFlight
+
+Current Phase: 1.6.3 (44) is live. 1.6.4 (45) is uploaded from main 6ae29da; Apple is processing it. Not submitted for review.
+Active Story: Founder checks build 45 from TestFlight on the iPhone 13.
+Next Recommended Story: After the phone check and the founder's yes, submit 1.6.4 for App Review.
+Blockers: Apple processing; the phone check and App Review need the founder.
+Last Validation: 787 tests, 11 skipped, 0 failures; archive checked: 1.6.4 / 45, live server, signature ok; "Upload succeeded" 07:33 Asia/Jerusalem.
+Last Updated: 2026-12-30
+
 # 2026-12-29: 1.6.4 (45), Save Package to Me retry
 
 Current Phase: 1.6.3 (44) live. 1.6.4 (45) is in draft PR #268, in device testing.
