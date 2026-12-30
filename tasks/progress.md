@@ -1,3 +1,12 @@
+# 2026-12-30: 1.6.4 (45) uploaded to TestFlight
+
+Current Phase: 1.6.4 (45) is in App Review: Waiting for Review since 2026-12-30 08:30. 1.6.3 (44) is live.
+Active Story: 1.6.4 submitted on the founder's yes. Releases automatically to all users after approval.
+Next Recommended Story: Read Apple's answer. After release, check the public App Store version and save an application on it.
+Blockers: None. Waiting for Apple, up to 48 hours.
+Last Validation: 787 tests, 11 skipped, 0 failures. Founder reports build 45 works on the phone, 2026-12-30.
+Last Updated: 2026-12-30
+
 # 2026-12-29: 1.6.4 (45), Save Package to Me retry
 
 Current Phase: 1.6.3 (44) live. 1.6.4 (45) is in draft PR #268, in device testing.
