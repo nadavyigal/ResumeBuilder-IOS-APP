@@ -1,3 +1,11 @@
+## 2026-12-16: iPhone 13, Resumely 1.6.3 (44)
+
+Used iPhone Mirroring with two test accounts. A showed 70%, an optimized résumé and no applications. Preview briefly showed “Preview unavailable” before loading automatically. The full résumé opened. No HTTP status was visible. Saving an application from Preview opened a blank sheet. After force-close and relaunch A still had no applications.
+
+Sign-out cleared A's details. The founder signed in as B. Me showed no score, Latest Resume or applications. Saved Resumes was empty. Home, Résumé and Me showed no A data before or after force-close and relaunch. Signing B out returned to Guest.
+
+Updated tasks/progress.md, tasks/todo.md and tasks/session-log.md. Leave application row isolation open until a populated list can be tested. No accounts deleted or app code changed.
+
 ## 2026-12-03: Resumely build 44 account isolation
 
 Build 43 carried application rows and optimization metadata across sign-ins. The list cleared after a cold launch, but the 39% score and Latest Resume entry remained. The preview returned a server error. Build 43 passed PDF export, session refresh, and disposable-account deletion.
