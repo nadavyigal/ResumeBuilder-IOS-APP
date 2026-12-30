@@ -64,7 +64,6 @@ struct OptimizedResumeView: View {
     @State private var manualEditError: String? = nil
     @State private var showDiscardManualEditConfirmation = false
     @State private var submitVM: SubmitApplicationViewModel? = nil
-    @State private var showSubmitPackageSheet = false
     @State private var navigateToModifications = false
 
     // Download & copy
@@ -376,13 +375,11 @@ struct OptimizedResumeView: View {
         .sheet(isPresented: $showRefineSheet) {
             refineSheet
         }
-        .sheet(isPresented: $showSubmitPackageSheet) {
-            if let submitVM {
-                SubmitApplicationSheet(
-                    vm: submitVM,
-                    accessToken: appState.session?.accessToken
-                )
-            }
+        .sheet(item: $submitVM) { model in
+            SubmitApplicationSheet(
+                vm: model,
+                accessToken: appState.session?.accessToken
+            )
         }
         .sheet(isPresented: $isManualEditMode) {
             manualEditSheet
@@ -1281,7 +1278,6 @@ struct OptimizedResumeView: View {
             resumeProvider: viewModel,
             storedArtifacts: appState.submitPackageRecord(for: viewModel.optimizationIdentifier)
         )
-        showSubmitPackageSheet = true
     }
 
     /// Names the artifacts this optimization actually has, so Export never promises
@@ -1653,7 +1649,7 @@ private struct SubmitApplicationSheet: View {
                         formView
                     }
 
-                    if let error = vm.errorMessage {
+                    if vm.package == nil, let error = vm.errorMessage {
                         Text(error)
                             .font(.appCaption)
                             .foregroundStyle(.red)
@@ -1818,11 +1814,18 @@ private struct SubmitApplicationSheet: View {
                         .font(.appCaption)
                         .foregroundStyle(AppColors.textSecondary)
 
+                    if let error = vm.errorMessage {
+                        Text(error)
+                            .font(.appCaption)
+                            .foregroundStyle(.red)
+                    }
+
                     GradientButton(
                         title: "Save Package to Me",
                         icon: "tray.and.arrow.down.fill",
                         isLoading: vm.isSavingPackage
                     ) {
+                        let accountGeneration = appState.accountContentGeneration
                         Task {
                             await vm.savePackageToMe(token: accessToken)
                             if let savedPackage = vm.package, savedPackage.application != nil {
@@ -1838,7 +1841,8 @@ private struct SubmitApplicationSheet: View {
                                             evidenceUsed: $0.evidenceUsed,
                                             confidenceNote: $0.confidenceNote
                                         )
-                                    }
+                                    },
+                                    savedUnder: accountGeneration
                                 )
                                 appState.applicationsRefreshToken += 1
                             }

@@ -47,6 +47,7 @@ final class PricingV2CopyTests: XCTestCase {
             "14 PDF downloads",
             "5 PDF downloads",
             "%@ / month",
+            "%@ per download",
             "Nothing to restore for this Apple ID. Your PDF downloads stay on your Resumely account.",
             "We couldn't restore right now. Check your connection and try again.",
             "Your Pro plan is already active on this account.",

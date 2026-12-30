@@ -33,6 +33,10 @@ enum ExportPaywallCopy {
         String(format: NSLocalizedString("%@ / month", comment: "Pro price per month, from StoreKit"), displayPrice)
     }
 
+    static func perDownload(_ displayPrice: String) -> String {
+        String(format: NSLocalizedString("%@ per download", comment: "Consumable pack price per PDF download, from StoreKit"), displayPrice)
+    }
+
     static var nothingToRestore: String {
         NSLocalizedString(
             "Nothing to restore for this Apple ID. Your PDF downloads stay on your Resumely account.",
@@ -56,13 +60,16 @@ enum ExportPaywallCopy {
 }
 
 /// One row of the sheet. `displayPrice` comes from StoreKit (`product.displayPrice`),
-/// so the app never shows a typed price.
+/// so the app never shows a typed price. Consumable packs also carry a
+/// per-download price from `product.price` and `product.priceFormatStyle`.
 struct PackOffer: Identifiable, Equatable {
     let id: String
     /// Exports in a pack; 0 for Pro.
     let credits: Int
     let displayPrice: String
     var isSubscription = false
+    /// StoreKit-formatted pack price divided by `credits`. Nil for Pro.
+    var perDownloadPrice: String? = nil
 
     /// The offer on sale for a StoreKit product ID, or nil.
     static func make(id: String, displayPrice: String) -> PackOffer? {
@@ -74,12 +81,35 @@ struct PackOffer: Identifiable, Equatable {
         }
         return nil
     }
+
+    /// Builds a row from a loaded StoreKit product, including the pack's
+    /// per-download price in the storefront currency.
+    static func make(product: Product) -> PackOffer? {
+        guard var offer = make(id: product.id, displayPrice: product.displayPrice) else { return nil }
+        offer.perDownloadPrice = formattedPerDownload(
+            price: product.price,
+            credits: offer.credits,
+            formatStyle: product.priceFormatStyle
+        )
+        return offer
+    }
+
+    /// Pack price divided by download count, formatted with the storefront
+    /// currency style. Nil when the offer is not a pack.
+    static func formattedPerDownload(
+        price: Decimal,
+        credits: Int,
+        formatStyle: Decimal.FormatStyle.Currency
+    ) -> String? {
+        guard credits > 0 else { return nil }
+        return (price / Decimal(credits)).formatted(formatStyle)
+    }
 }
 
 /// Opens only after the server answered 402 for an export the user tapped, and
 /// only once this account saw its own Match Score and a preview (pricing v2,
 /// plan 3.1): never at launch, never as a banner. The 14-pack is listed first
-/// with no preselection, then the 5-pack, then Pro (plan A2). After a grant or a
+/// and preselected, then the 5-pack, then Pro (plan A2). After a grant or a
 /// restore it calls `onUnlocked`, and the caller runs the export the user
 /// tapped without a second tap.
 @Observable
@@ -106,7 +136,8 @@ final class ExportPaywallModel {
     private(set) var phase: Phase = .loading
     private(set) var message: String?
     private(set) var offers: [PackOffer] = []
-    /// The offer the Continue button buys. Set only by an explicit row choice.
+    /// The offer the Continue button buys. Defaults to the 14-pack when that
+    /// pack is on the sheet; a later tap replaces it and reloads keep it.
     private(set) var selectedID: String?
     private let store: StoreKitManager
     private let isFixture: Bool
@@ -137,7 +168,7 @@ final class ExportPaywallModel {
         self.loadStoreProducts = loadStoreProducts ?? { try await store.loadProducts() }
         self.restoreStorePurchases = restoreStorePurchases ?? { try await store.restorePurchases() }
         self.storeOffers = storeOffers ?? {
-            store.products.compactMap { PackOffer.make(id: $0.id, displayPrice: $0.displayPrice) }
+            store.products.compactMap { PackOffer.make(product: $0) }
         }
     }
 
@@ -184,7 +215,16 @@ final class ExportPaywallModel {
 
     private func showOffers() {
         offers = isPlanHidden ? offersOnSale.filter { !$0.isSubscription } : offersOnSale
-        if selectedOffer == nil { selectedID = nil }
+        applyDefaultSelection()
+    }
+
+    /// Keep a still-visible choice. Otherwise preselect the 14-pack when it is
+    /// on the sheet; never select a product that did not load.
+    private func applyDefaultSelection() {
+        if selectedOffer != nil { return }
+        selectedID = offers.contains(where: { $0.id == ResumelyProducts.exports14 })
+            ? ResumelyProducts.exports14
+            : nil
     }
 
     /// The buyer, set by `load(for:)`; the waiting lock is per account.
@@ -546,10 +586,18 @@ struct ExportPaywallSheet: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: AppSpacing.sm)
-                Text(offer.isSubscription ? ExportPaywallCopy.monthlyPrice(offer.displayPrice) : offer.displayPrice)
-                    .font(.appSubheadline.weight(.semibold))
-                    .foregroundStyle(AppColors.accentTeal)
-                    .monospacedDigit()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(offer.isSubscription ? ExportPaywallCopy.monthlyPrice(offer.displayPrice) : offer.displayPrice)
+                        .font(.appSubheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.accentTeal)
+                        .monospacedDigit()
+                    if let perDownload = offer.perDownloadPrice, !offer.isSubscription {
+                        Text(ExportPaywallCopy.perDownload(perDownload))
+                            .font(.appCaption)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .monospacedDigit()
+                    }
+                }
             }
             .padding(.horizontal, AppSpacing.md)
             .padding(.vertical, AppSpacing.sm)
