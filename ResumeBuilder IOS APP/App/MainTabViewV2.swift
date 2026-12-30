@@ -6,10 +6,15 @@ struct MainTabViewV2: View {
     @State private var selectedTab: ResumlyTab = MainTabViewV2.initialTab
 
     // Stable VM instances — created once, survive tab switches.
-    @State private var tailorViewModel = TailorViewModel()
+    @State private var tailorViewModel: TailorViewModel
     @State private var designViewModel = DesignViewModel(optimizationId: nil)
     @State private var pendingDesignTemplate: GalleryTemplate?
     @State private var showDesignNotice = false
+
+    /// Tests pass their own model to see what the tabs do to it.
+    init(tailorViewModel: TailorViewModel? = nil) {
+        _tailorViewModel = State(initialValue: tailorViewModel ?? TailorViewModel())
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -94,6 +99,9 @@ struct MainTabViewV2: View {
                 pendingDesignTemplate = nil
                 showDesignNotice = false
             }
+        }
+        .onChange(of: appState.disownedGuestCheckCount) { _, _ in
+            tailorViewModel.dropGuestWork()
         }
         .onAppear {
             #if DEBUG

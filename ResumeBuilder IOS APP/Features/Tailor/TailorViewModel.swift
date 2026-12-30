@@ -254,6 +254,21 @@ final class TailorViewModel {
         uploadIdentity = nil
     }
 
+    /// Forgets the résumé, job and score of a check the signed-in person said is
+    /// someone else's, so "Continue to optimize" cannot put them in this account.
+    func dropGuestWork() {
+        // Only the app's own copy (`cachePickedFile`). The person's file stays.
+        if let url = selectedResumeURL, url.deletingPathExtension().lastPathComponent == "picked_resume" {
+            try? FileManager.default.removeItem(at: url)
+        }
+        selectedResumeURL = nil
+        selectedResumeName = nil
+        prepareForAnotherJob()
+        resetUploadCache()
+        fitPreview = nil
+        needsPastedJobDescription = false
+    }
+
     /// Uploads the résumé and job, or reuses the last upload when the file, the
     /// job and the identity are all unchanged. `forceFresh` skips the reuse.
     func ensureUploadedResumeForCurrentJob(

@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import ResumeBuilder_IOS_APP
 
@@ -5,7 +6,8 @@ import XCTest
 /// signed in there says it is theirs.
 @MainActor
 final class GuestCheckOwnerTests: XCTestCase {
-    private let sessionKey = "anonymous_ats_session_id"
+    /// Where versions up to 1.6.4 kept the id. They reused it for every check.
+    private let oldSessionKey = "anonymous_ats_session_id"
     private let accountA = AuthSession(accessToken: "token-a", refreshToken: nil, userId: "user-a", email: nil)
     private let accountB = AuthSession(accessToken: "token-b", refreshToken: nil, userId: "user-b", email: nil)
     private var prompt: PromptStub!
@@ -35,7 +37,7 @@ final class GuestCheckOwnerTests: XCTestCase {
 
         XCTAssertEqual(prompt.timesAsked, 1)
         XCTAssertEqual(sent, [.init(sessionId: "check-1", confirmedForUserId: "user-a", token: "Bearer token-a")])
-        XCTAssertNil(savedCheck)
+        XCTAssertEqual(GuestCheckRecord.load(), GuestCheckRecord())
     }
 
     func testNoBringsInNothingAndIsNotAskedAgain() async {
@@ -47,7 +49,7 @@ final class GuestCheckOwnerTests: XCTestCase {
 
         XCTAssertEqual(prompt.timesAsked, 1)
         XCTAssertEqual(sent, [])
-        XCTAssertNil(savedCheck)
+        XCTAssertEqual(GuestCheckRecord.load(), GuestCheckRecord())
         XCTAssertNil(app.anonymousATSSessionId)
     }
 
@@ -114,7 +116,157 @@ final class GuestCheckOwnerTests: XCTestCase {
         await app.setSession(accountA)
         XCTAssertEqual(prompt.timesAsked, 1)
         XCTAssertEqual(sent.map(\.confirmedForUserId), ["user-a"])
-        XCTAssertNil(savedCheck)
+        XCTAssertEqual(confirmedChecks, [:])
+    }
+
+    /// B's own check must not take away what A already said yes to.
+    func testAFailedTransferSurvivesTheNextPersonsCheck() async {
+        app.storeAnonymousATSSessionId("check-a")
+        prompt.answers = [.mine, .notMine]
+        GuestCheckURLProtocol.convertStatus = 500
+        await app.setSession(accountA)
+        app.signOut()
+        GuestCheckURLProtocol.reset()
+
+        app.storeAnonymousATSSessionId("check-b")
+        await app.setSession(accountB)
+        XCTAssertEqual(prompt.timesAsked, 2)
+        XCTAssertEqual(sent, [])
+
+        app.signOut()
+        await app.setSession(accountA)
+        XCTAssertEqual(prompt.timesAsked, 2)
+        XCTAssertEqual(sent, [.init(sessionId: "check-a", confirmedForUserId: "user-a", token: "Bearer token-a")])
+        XCTAssertEqual(confirmedChecks, [:])
+    }
+
+    func testBothAccountsKeepTheirOwnFailedTransfer() async {
+        prompt.answers = [.mine, .mine]
+        GuestCheckURLProtocol.convertStatus = 500
+        app.storeAnonymousATSSessionId("check-a")
+        await app.setSession(accountA)
+        app.signOut()
+        app.storeAnonymousATSSessionId("check-b")
+        await app.setSession(accountB)
+        XCTAssertEqual(confirmedChecks, ["user-a": ["check-a"], "user-b": ["check-b"]])
+        XCTAssertEqual(sent.count, 2, "One try each, not a loop.")
+        GuestCheckURLProtocol.reset()
+
+        await app.convertAnonymousSessionIfNeeded()
+
+        XCTAssertEqual(sent, [.init(sessionId: "check-b", confirmedForUserId: "user-b", token: "Bearer token-b")])
+        XCTAssertEqual(confirmedChecks, ["user-a": ["check-a"]])
+    }
+
+    /// The yes and the check it is about are one saved value, so no crash can pair
+    /// an old yes with a new check.
+    func testAYesIsSavedTogetherWithItsCheck() async throws {
+        app.storeAnonymousATSSessionId("check-a")
+        prompt.answers = [.mine]
+        GuestCheckURLProtocol.convertStatus = 500
+        await app.setSession(accountA)
+        app.signOut()
+        app.storeAnonymousATSSessionId("check-b")
+
+        let data = try XCTUnwrap(UserDefaults.standard.data(forKey: GuestCheckRecord.key))
+        let record = try JSONDecoder().decode(GuestCheckRecord.self, from: data)
+        XCTAssertEqual(record, GuestCheckRecord(waiting: "check-b", confirmed: ["user-a": ["check-a"]]))
+    }
+
+    // MARK: After an update from 1.6.4 or older
+
+    /// The old version used one id for every check on the phone, so the server's
+    /// newest check under it may be another person's.
+    func testAnIdFromAnOlderVersionIsDroppedWithoutAskingOrSending() async {
+        UserDefaults.standard.set("old-check", forKey: oldSessionKey)
+        UserDefaults.standard.set(true, forKey: "anonymous_conversion_pending")
+
+        let updated = makeApp(restoring: accountA)
+        updated.bootstrap()
+        await updated.convertAnonymousSessionIfNeeded()
+
+        XCTAssertEqual(prompt.timesAsked, 0)
+        XCTAssertEqual(sent, [])
+        XCTAssertNil(UserDefaults.standard.object(forKey: oldSessionKey))
+        XCTAssertNil(UserDefaults.standard.object(forKey: "anonymous_conversion_pending"))
+    }
+
+    // MARK: What Home still holds
+
+    func testNoTellsHomeToDropTheOtherPersonsWorkAndYesDoesNot() async {
+        app.storeAnonymousATSSessionId("check-1")
+        app.hasUploadedResumeThisSession = true
+        app.hasAddedJobThisSession = true
+        prompt.answers = [.mine, .notMine]
+        await app.setSession(accountA)
+        XCTAssertEqual(app.disownedGuestCheckCount, 0)
+        XCTAssertTrue(app.hasUploadedResumeThisSession)
+
+        app.signOut()
+        app.storeAnonymousATSSessionId("check-2")
+        app.hasUploadedResumeThisSession = true
+        app.hasAddedJobThisSession = true
+        await app.setSession(accountB)
+        XCTAssertEqual(app.disownedGuestCheckCount, 1)
+        XCTAssertFalse(app.hasUploadedResumeThisSession)
+        XCTAssertFalse(app.hasAddedJobThisSession)
+    }
+
+    /// The real tabs, signed in as someone who answers No.
+    func testAnsweringNoEmptiesHome() async throws {
+        let source = try makePDF()
+        defer { try? FileManager.default.removeItem(at: source) }
+        let model = TailorViewModel(track: { _ in }, apiClient: makeClient())
+        model.cachePickedFile(url: source)
+        model.jobDescription = longJob
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(
+            rootView: MainTabViewV2(tailorViewModel: model).environment(app).environment(LocalizationManager.shared)
+        )
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNotNil(model.selectedResumeURL)
+
+        app.storeAnonymousATSSessionId("check-1")
+        prompt.answers = [.notMine]
+        await app.setSession(accountB)
+
+        for _ in 0..<50 where model.selectedResumeURL != nil { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertNil(model.selectedResumeURL)
+        XCTAssertEqual(model.jobDescription, "")
+    }
+
+    func testDroppingGuestWorkLeavesNothingToUpload() async throws {
+        let source = try makePDF()
+        defer { try? FileManager.default.removeItem(at: source) }
+        var uploads = 0
+        let model = TailorViewModel(uploader: { _, _, _, _ in
+            uploads += 1
+            throw URLError(.cancelled)
+        }, track: { _ in }, apiClient: makeClient())
+        model.cachePickedFile(url: source)
+        model.jobDescription = longJob
+        let kept = try XCTUnwrap(model.selectedResumeURL)
+        model.recordGuestDiagnosis(try JSONDecoder().decode(ATSScoreResult.self, from: Data("{}".utf8)))
+        XCTAssertEqual(model.postAuthStep, .continueToOptimize)
+
+        model.dropGuestWork()
+
+        XCTAssertNil(model.selectedResumeURL)
+        XCTAssertNil(model.selectedResumeName)
+        XCTAssertEqual(model.jobDescription, "")
+        XCTAssertEqual(model.jobDescriptionURL, "")
+        XCTAssertNil(model.atsResult)
+        XCTAssertNotEqual(model.postAuthStep, .continueToOptimize)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: kept.path), "The app's own copy goes too.")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path), "The person's file stays.")
+
+        app.session = accountB
+        await model.optimize(appState: app)
+        XCTAssertEqual(uploads, 0)
     }
 
     func testAnAnswerGivenAfterTheAccountChangedIsNotUsed() async {
@@ -134,7 +286,7 @@ final class GuestCheckOwnerTests: XCTestCase {
         await firstSignIn.value
 
         XCTAssertEqual(sent, [])
-        XCTAssertNil(savedCheck)
+        XCTAssertEqual(GuestCheckRecord.load(), GuestCheckRecord())
     }
 
     // MARK: Trying again
@@ -144,7 +296,7 @@ final class GuestCheckOwnerTests: XCTestCase {
         prompt.answers = [.mine]
         GuestCheckURLProtocol.convertStatus = 500
         await app.setSession(accountA)
-        XCTAssertEqual(savedCheck, "check-1")
+        XCTAssertEqual(confirmedChecks, ["user-a": ["check-1"]])
         GuestCheckURLProtocol.reset()
 
         let relaunched = makeApp(restoring: accountA)
@@ -153,7 +305,7 @@ final class GuestCheckOwnerTests: XCTestCase {
 
         XCTAssertEqual(prompt.timesAsked, 1)
         XCTAssertEqual(sent, [.init(sessionId: "check-1", confirmedForUserId: "user-a", token: "Bearer token-a")])
-        XCTAssertNil(savedCheck)
+        XCTAssertEqual(GuestCheckRecord.load(), GuestCheckRecord())
     }
 
     func testANewCheckNeedsANewAnswer() async {
@@ -175,16 +327,11 @@ final class GuestCheckOwnerTests: XCTestCase {
     /// A reused id would let A's yes bring in a check B started and cancelled.
     func testEveryFreeCheckAsksForItsOwnId() async throws {
         app.storeAnonymousATSSessionId("check-1")
-        let pdf = FileManager.default.temporaryDirectory.appendingPathComponent("guest-check-\(UUID().uuidString).pdf")
+        let pdf = try makePDF()
         defer { try? FileManager.default.removeItem(at: pdf) }
-        try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 600, height: 800)).writePDF(to: pdf) { context in
-            context.beginPage()
-            ("Test Person, engineer. " + String(repeating: "Built and shipped software. ", count: 20) as NSString)
-                .draw(in: CGRect(x: 20, y: 20, width: 560, height: 700), withAttributes: nil)
-        }
         let model = TailorViewModel(apiClient: makeClient())
         model.selectedResumeURL = pdf
-        model.jobDescription = String(repeating: "We need an engineer who ships software. ", count: 20)
+        model.jobDescription = longJob
 
         await model.runFreeATS(appState: app)
 
@@ -204,7 +351,7 @@ final class GuestCheckOwnerTests: XCTestCase {
 
         XCTAssertEqual(prompt.timesAsked, 2)
         XCTAssertEqual(sent.map(\.sessionId), ["check-1"])
-        XCTAssertNil(savedCheck)
+        XCTAssertEqual(GuestCheckRecord.load(), GuestCheckRecord())
     }
 
     func testACheckTheServerNoLongerHasIsForgotten() async {
@@ -214,7 +361,7 @@ final class GuestCheckOwnerTests: XCTestCase {
 
         await app.setSession(accountA)
 
-        XCTAssertNil(savedCheck)
+        XCTAssertEqual(GuestCheckRecord.load(), GuestCheckRecord())
     }
 
     func testAGuestSessionIsNeverAskedAndNeverTakesTheCheck() async {
@@ -245,11 +392,24 @@ final class GuestCheckOwnerTests: XCTestCase {
     // MARK: Helpers
 
     private var sent: [GuestCheckURLProtocol.Sent] { GuestCheckURLProtocol.sent }
-    private var savedCheck: String? { UserDefaults.standard.string(forKey: sessionKey) }
+    private var savedCheck: String? { GuestCheckRecord.load().waiting }
+    private var confirmedChecks: [String: [String]] { GuestCheckRecord.load().confirmed }
+    private let longJob = String(repeating: "We need an engineer who ships software. ", count: 20)
 
     private func clearSavedCheck() {
-        UserDefaults.standard.removeObject(forKey: sessionKey)
-        UserDefaults.standard.removeObject(forKey: AppState.guestCheckConfirmedUserKey)
+        for key in [GuestCheckRecord.key, oldSessionKey, "anonymous_conversion_pending"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
+    private func makePDF() throws -> URL {
+        let pdf = FileManager.default.temporaryDirectory.appendingPathComponent("guest-check-\(UUID().uuidString).pdf")
+        try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 600, height: 800)).writePDF(to: pdf) { context in
+            context.beginPage()
+            ("Test Person, engineer. " + String(repeating: "Built and shipped software. ", count: 20) as NSString)
+                .draw(in: CGRect(x: 20, y: 20, width: 560, height: 700), withAttributes: nil)
+        }
+        return pdf
     }
 
     private func makeApp(restoring session: AuthSession? = nil) -> AppState {

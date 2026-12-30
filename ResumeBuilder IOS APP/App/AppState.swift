@@ -93,7 +93,15 @@ final class AppState {
     /// Me opens its sign-in sheet. A counter, not a flag, so neither view has to
     /// clear it before the other has seen it.
     private(set) var signInRequestCount = 0
-    var anonymousATSSessionId: String?
+    /// Every change is saved at once, as one value.
+    private var guestChecks = GuestCheckRecord() {
+        didSet { guestChecks.save() }
+    }
+    /// The free check nobody has answered for yet.
+    var anonymousATSSessionId: String? { guestChecks.waiting }
+    /// Goes up when the person signed in says the check on this device is not theirs.
+    /// Home then drops the résumé, job and score it still holds from that check.
+    private(set) var disownedGuestCheckCount = 0
     var creditsBalance: Int = 0
     @ObservationIgnored private var creditsReadGeneration: UInt64 = 0
     /// Pro as the server last reported it; nil before the first read or
@@ -128,9 +136,6 @@ final class AppState {
 
     nonisolated static let latestOptimizationKey = "latest_optimization_id"
     nonisolated static let exportCompletionKey = "last_export_completion"
-    /// The account whose owner said the saved free check is theirs. Set only until
-    /// the check is in that account, so a failed try is not asked about twice.
-    nonisolated static let guestCheckConfirmedUserKey = "guest_check_confirmed_user_id"
     nonisolated static let optimizationJobURLsKey = "optimization_job_urls"
     nonisolated static let optimizationReviewIdsKey = "optimization_review_ids"
     nonisolated static let submitPackageRecordsKey = "submit_package_records"
@@ -164,7 +169,6 @@ final class AppState {
     private let optimizationHistoryService: any OptimizationHistoryServiceProtocol
     private let authClient: any AuthClient
     private let consentCenter: AIConsentCenter
-    private let anonymousSessionKey = "anonymous_ats_session_id"
     private let guestCheckPrompt: any GuestCheckOwnerPrompting
     @ObservationIgnored private var isBringingInGuestCheck = false
     private var refreshTask: Task<String, Error>?
@@ -235,7 +239,8 @@ final class AppState {
                 consentCenter.carryGuestConsent(toAnonymousUserId: session.userId)
             }
         }
-        anonymousATSSessionId = UserDefaults.standard.string(forKey: anonymousSessionKey)
+        GuestCheckRecord.dropOldKeys()
+        guestChecks = GuestCheckRecord.load()
         // Legacy bare IDs have no verified owner. Recover those from account
         // history instead of exposing them while the history request is pending.
         let savedOptimization = UserDefaults.standard.dictionary(forKey: Self.latestOptimizationKey)
@@ -714,16 +719,14 @@ final class AppState {
 
     func storeAnonymousATSSessionId(_ sessionId: String?) {
         guard let sessionId, !sessionId.isEmpty else { return }
-        anonymousATSSessionId = sessionId
-        UserDefaults.standard.set(sessionId, forKey: anonymousSessionKey)
-        // An earlier yes was about an earlier check, maybe by another person.
-        UserDefaults.standard.removeObject(forKey: Self.guestCheckConfirmedUserKey)
+        guestChecks.add(sessionId)
     }
 
-    private func forgetGuestCheck() {
-        anonymousATSSessionId = nil
-        UserDefaults.standard.removeObject(forKey: anonymousSessionKey)
-        UserDefaults.standard.removeObject(forKey: Self.guestCheckConfirmedUserKey)
+    private func disownWaitingGuestCheck() {
+        guestChecks.waiting = nil
+        hasUploadedResumeThisSession = false
+        hasAddedJobThisSession = false
+        disownedGuestCheckCount += 1
     }
 
     func clearPendingSharedJobURL() {
@@ -744,36 +747,36 @@ final class AppState {
         isBringingInGuestCheck = true
         defer { isBringingInGuestCheck = false }
 
-        // Loops only when the account or the check changed while this was waiting.
-        while let account = session, account.isAccountSession, let sessionId = anonymousATSSessionId {
-            if let confirmedUserId = UserDefaults.standard.string(forKey: Self.guestCheckConfirmedUserKey) {
-                // Someone already said this check is theirs. Not a question for another account.
-                guard confirmedUserId == account.userId else { return }
-            } else {
-                let generation = sessionGeneration
-                let answer = await guestCheckPrompt.ask()
-                guard answer != .unanswered else { return }
-                // An answer counts only for the account and the check it was given for.
-                guard sessionGeneration == generation, anonymousATSSessionId == sessionId else { continue }
-                guard answer == .mine else {
-                    forgetGuestCheck()
-                    return
-                }
-                UserDefaults.standard.set(account.userId, forKey: Self.guestCheckConfirmedUserKey)
+        // One try per check: a failed one waits for the next launch or sign-in.
+        var tried: Set<String> = []
+        // The account and the check can both change at every await, so each turn reads them again.
+        while let account = session, account.isAccountSession {
+            if let checkId = guestChecks.confirmed[account.userId]?.first(where: { !tried.contains($0) }) {
+                tried.insert(checkId)
+                await sendGuestCheck(checkId, confirmedForUserId: account.userId)
+                continue
             }
-            await sendGuestCheck(sessionId, confirmedForUserId: account.userId)
-            // Failed: the next launch tries again. Someone else signed in meanwhile: their turn.
-            if session?.userId == account.userId, anonymousATSSessionId == sessionId { return }
+            guard let checkId = guestChecks.waiting else { return }
+            let generation = sessionGeneration
+            let answer = await guestCheckPrompt.ask()
+            guard answer != .unanswered else { return }
+            // An answer counts only for the account and the check it was given for.
+            guard sessionGeneration == generation, guestChecks.waiting == checkId else { continue }
+            if answer == .mine {
+                guestChecks.confirmWaiting(for: account.userId)
+            } else {
+                disownWaitingGuestCheck()
+            }
         }
     }
 
-    /// A failure keeps the check and the yes, so the next launch tries again.
-    private func sendGuestCheck(_ sessionId: String, confirmedForUserId userId: String) async {
+    /// A failure keeps the check and the yes, for this account only.
+    private func sendGuestCheck(_ checkId: String, confirmedForUserId userId: String) async {
         guard let token = session?.accessToken else { return }
         do {
             let _: APIStatusResponse = try await apiClient.postJSON(
                 endpoint: .convertAnonymousSession,
-                body: ["sessionId": sessionId, "confirmedForUserId": userId],
+                body: ["sessionId": checkId, "confirmedForUserId": userId],
                 token: token
             )
         } catch APIClientError.serverError(status: 404, _) {
@@ -781,7 +784,7 @@ final class AppState {
         } catch {
             return
         }
-        if anonymousATSSessionId == sessionId { forgetGuestCheck() }
+        guestChecks.remove(checkId, for: userId)
     }
 
     func refreshSessionIfNeeded() async {
