@@ -3,6 +3,12 @@
 **Rule:** Match the actor isolation of the app's offer helpers when adding XCTest cases to the separate test target.
 **Why:** The app target defaults to MainActor. The new per-download tests called those helpers synchronously from a nonisolated test case. The app built while the test target failed to compile.
 
+## 2026-12-30: Gate the upload, not only the screens that lead to it
+
+**Category:** Privacy / iOS data.
+**Rule:** When a person must confirm something before data may enter their account, check it in the function that uploads. Asking at sign-in alone leaves a new gap for every order of events. After a no, clear every copy on screen as well as the saved id. Save an answer and the thing it is about as one value.
+**Why:** On PR #272 two review rounds each found another way around a question asked only at sign-in. One check in `ensureUploadedResumeForCurrentJob` closed them together.
+
 ## 2026-12-30: A system alert ignores the app's own Hebrew switch
 
 `UIAlertController` aligns its text by the phone's language. With Hebrew chosen inside the
