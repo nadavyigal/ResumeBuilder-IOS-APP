@@ -1,3 +1,12 @@
+# 2026-12-30: PR #258 merged with main (#268)
+
+Current Phase: 1.6.3 live; 1.6.4 (45) in device testing. PR #258 (ASO drafts plus Preview review prompt) is a draft awaiting founder review.
+Active Story: Merged main into PR #258; progress.md conflict resolved by keeping both entries.
+Next Recommended Story: Founder picks listing variants; run Hebrew/RTL PDF checklist on iPhone before Hebrew listing goes live.
+Blockers: Hebrew PDF export unverified on device; live Hebrew description unchecked for stale feature claims.
+Last Validation: 2026-12-30 after merging #268: check.sh green in 156s, 787 XCTest, 0 failures, 11 skipped; 21 script tests OK.
+Last Updated: 2026-12-30
+
 # 2026-12-29: 1.6.4 (45), Save Package to Me retry
 
 Current Phase: 1.6.3 (44) live. 1.6.4 (45) is in draft PR #268, in device testing.
@@ -28,6 +37,15 @@ Blockers: none. Opus and Sonnet reviewed; summary-grep false failure fixed in 08
 Last Validation: 2026-12-19 check.sh green: 98s full (776 XCTest, 0 failures, 11 skipped; 20 script tests); --fast 215s cold. After fix: 63s, 776 tests, 0 failures.
 Next Recommended Story: Wave 3 in a week: Stop hook that runs check.sh, verify skill, sandbox trial.
 Last Updated: 2026-12-19
+
+# 2026-12-09: ASO sprint drafts and preview review prompt
+
+Current Phase: 1.6.3 (44) awaiting device check. ASO sprint drafts written, nothing in App Store Connect.
+Active Story: Hebrew and English listing drafts plus review prompt on the Preview export path.
+Next Recommended Story: Founder picks listing variants; run Hebrew/RTL PDF checklist on iPhone before Hebrew listing goes live.
+Blockers: Hebrew PDF export unverified on device; live Hebrew description unchecked for stale feature claims.
+Last Validation: 2026-12-09 iPhone 17 sim build OK; ExportCompletion + Analytics tests 46 passed, 0 failed.
+Last Updated: 2026-12-09
 
 # 2026-12-03: Resumely 1.6.3 (44) account isolation
 
