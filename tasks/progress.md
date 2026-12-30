@@ -4,7 +4,7 @@ Current Phase: 1.6.4 (45) is in App Review. 1.6.3 (44) is live. This change is f
 Active Story: After sign-in the app asks whether the saved free check is theirs, then sends confirmedForUserId.
 Next Recommended Story: Second AI review (another model) of this PR, then the founder decides on merging.
 Blockers: Overlaps draft PR #266 in AppState.swift; whichever merges second needs a small conflict fix.
-Last Validation: scripts/check.sh passes. English and Hebrew card run in the simulator against a local stand-in server.
+Last Validation: scripts/check.sh passes (Executed 802 tests, with 11 tests skipped and 0 failures). English and Hebrew card run in the simulator against a local stand-in server.
 Last Updated: 2026-12-30
 
 # 2026-12-30: 1.6.4 (45) uploaded to TestFlight
