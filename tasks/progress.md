@@ -1,3 +1,12 @@
+# 2026-12-31: Resumely 1.6.4 is live
+
+Current Phase: 1.6.4 is live on the App Store since 2026-12-30 (Apple lookup, US and Israel).
+Active Story: PR #272: ask whose free check it is before adding it to an account. Open, not merged.
+Next Recommended Story: Review #272. Next version: use the description and keywords in docs/aso/2026-12-24-us-listing-pack.md.
+Blockers: None for 1.6.4.
+Last Validation: Apple lookup 2026-12-31 returned 1.6.4, released 2026-12-30T19:46:28Z. Status change only, no app tests run.
+Last Updated: 2026-12-31
+
 # 2026-12-30: 1.6.4 (45) uploaded to TestFlight
 
 Current Phase: 1.6.4 (45) is in App Review: Waiting for Review since 2026-12-30 08:30. 1.6.3 (44) is live.
