@@ -51,7 +51,7 @@ enum ResumeExportAction {
                 }
                 if let html {
                     let renderedURL = try await renderHTML(html, optimizationId)
-                    try PDFDownloadValidator.validatePDF(at: renderedURL)
+                    try PDFDownloadValidator.validatePDF(at: renderedURL, includes: viewModel.contact?.name)
                     styledURL = renderedURL
                     pdfPath = renderedHTML == nil ? .styledFetched : .styledPreview
                 }
@@ -64,7 +64,7 @@ enum ResumeExportAction {
                 url = styledURL
             } else {
                 url = try await viewModel.downloadPDF(appState: appState)
-                try PDFDownloadValidator.validatePDF(at: url)
+                try PDFDownloadValidator.validatePDF(at: url, includes: viewModel.contact?.name)
             }
 
             // Whatever the user already generated ships with the résumé. Assembly runs
