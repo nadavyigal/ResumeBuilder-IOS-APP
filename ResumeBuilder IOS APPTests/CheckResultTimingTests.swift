@@ -7,6 +7,8 @@ import XCTest
 @MainActor
 final class CheckResultTimingTests: XCTestCase {
 
+    private static let fitResponse = #"{"success":true,"reviewId":"review-1","fit":{"currentScore":52}}"#
+
     private var fileURL: URL!
 
     override func setUp() async throws {
@@ -48,7 +50,7 @@ final class CheckResultTimingTests: XCTestCase {
     func testTheWaitCoversTheUploadAndTheCheck() async throws {
         let log = TimingLog()
         let model = makeModel(
-            response: #"{"success":true,"reviewId":"review-1","fit":{"currentScore":52}}"#,
+            response: Self.fitResponse,
             delay: .milliseconds(60),
             log: log
         )
@@ -61,31 +63,29 @@ final class CheckResultTimingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(result["duration_ms"].flatMap(Int.init)), 120)
     }
 
-    func testResultNamesWhatTheUserSeesNext() async {
-        for (response, expected) in [
-            (#"{"success":true,"optimization_id":"opt-1"}"#, "diagnosis"),
-            (#"{"success":true,"reviewId":"review-1"}"#, "apply_review")
-        ] {
-            let log = TimingLog()
-            await makeModel(response: response, log: log).optimize(appState: appState())
-            XCTAssertEqual(log.results.map { $0["result"] }, [expected])
-        }
+    func testADirectResultIsCountedAsADiagnosis() async {
+        let log = TimingLog()
+        await makeModel(response: #"{"success":true,"optimization_id":"opt-1"}"#, log: log).optimize(appState: appState())
+        XCTAssertEqual(log.results.map { $0["result"] }, ["diagnosis"])
     }
 
-    func testAReviewFromTheUploadIsCountedOnce() async {
-        let log = TimingLog()
-        let model = makeModel(
-            response: "{}",
-            uploadJSON: #"{"success":true,"reviewId":"review-9"}"#,
-            log: log
-        )
-        await model.optimize(appState: appState())
-        XCTAssertEqual(log.results.map { $0["result"] }, ["apply_review"])
+    /// With no fit to show, the wait goes on through the apply, so the time here would be too short.
+    func testAReviewWithNoResultScreenIsNotCounted() async {
+        for uploadJSON in [
+            #"{"success":true,"resumeId":"resume-1","jobDescriptionId":"job-1"}"#,
+            #"{"success":true,"resumeId":"resume-1","jobDescriptionId":"job-1","reviewId":"review-1"}"#
+        ] {
+            let log = TimingLog()
+            let model = makeModel(response: #"{"success":true,"reviewId":"review-1"}"#, uploadJSON: uploadJSON, log: log)
+            await model.optimize(appState: appState())
+            XCTAssertEqual(model.reviewId, "review-1")
+            XCTAssertTrue(log.results.isEmpty)
+        }
     }
 
     func testAReusedCheckIsNotCountedAgain() async {
         let log = TimingLog()
-        let model = makeModel(response: #"{"success":true,"reviewId":"review-1"}"#, log: log)
+        let model = makeModel(response: Self.fitResponse, log: log)
         let state = appState()
         await model.optimize(appState: state)
         await model.optimize(appState: state)
@@ -100,14 +100,20 @@ final class CheckResultTimingTests: XCTestCase {
         XCTAssertTrue(log.results.isEmpty)
     }
 
-    /// The answer arrives, but the user has already tapped Cancel.
+    /// The answer arrives, but the user has already tapped Cancel. A retry then
+    /// shows that answer at once, which is not a wait either.
     func testACancelledCheckIsNotCounted() async {
         let log = TimingLog()
-        let model = makeModel(response: #"{"success":true,"reviewId":"review-1"}"#, log: log)
+        let model = makeModel(response: Self.fitResponse, log: log)
         let state = appState()
         let check = Task { await model.optimize(appState: state) }
         check.cancel()
         await check.value
+        XCTAssertEqual(model.reviewId, "review-1", "the answer did arrive")
+        XCTAssertTrue(log.results.isEmpty)
+
+        await model.optimize(appState: state)
+        XCTAssertEqual(model.reviewId, "review-1")
         XCTAssertTrue(log.results.isEmpty)
     }
 }

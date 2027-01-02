@@ -4,7 +4,8 @@ A plan said the check takes 45 seconds, from `optimization_started` to `optimiza
 On the review flow the second event fires after the user reads the result and accepts it, so
 reading time was counted. The last AI call in the same runs came at about 14 seconds (median).
 Rule: before quoting a duration between two events, find the line that fires each one. For the
-check's wait use `check_result_ready.duration_ms`.
+check's wait use `check_result_ready.duration_ms`. It leaves out checks that were cancelled,
+reused, or had no result screen, and the free check for people with no session.
 
 ## 1.6.4 · StoreKit test isolation
 

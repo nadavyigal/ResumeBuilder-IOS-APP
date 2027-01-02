@@ -396,7 +396,6 @@ final class TailorViewModel {
             if let reviewId = upload.reviewId, !reviewId.isEmpty {
                 self.reviewId = reviewId
                 self.fitPreview = nil
-                trackCheckResult(startedAt: checkStartedAt)
                 return
             }
 
@@ -496,8 +495,9 @@ final class TailorViewModel {
         }
     }
 
-    /// Reports how long the user waited for this check. A reused check returns
-    /// earlier and a cancelled one shows nothing, so neither is counted.
+    /// Reports how long the user waited for this check's result. A cancelled check
+    /// shows nothing and a reused one shows at once, so neither is counted, also
+    /// when a retry reuses an answer that arrived after Cancel.
     private func trackCheckResult(startedAt: ContinuousClock.Instant) {
         guard !Task.isCancelled,
               let result = HomeJourneyNextStep.after(

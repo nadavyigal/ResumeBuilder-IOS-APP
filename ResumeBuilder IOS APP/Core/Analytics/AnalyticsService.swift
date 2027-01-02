@@ -150,8 +150,8 @@ enum AnalyticsEvent: Sendable {
     case optimizationStarted(resumeId: String?, jobDescriptionId: String?, hasURL: Bool, hasPaste: Bool)
     /// A check finished and its result is about to show. `durationMs` runs from the
     /// start of the check, upload included, and never includes reading time, which
-    /// `optimization_started` to `optimization_completed` does. With `result`
-    /// `apply_review` there is no result screen yet: the wait goes on through the apply.
+    /// `optimization_started` to `optimization_completed` does. Not sent when the
+    /// check has no result screen and goes straight on to the apply.
     case checkResultReady(durationMs: Int, result: String)
     /// One event name, two different moments — which is why the funnel built on
     /// it was unreadable.
