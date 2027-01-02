@@ -335,6 +335,7 @@ final class TailorViewModel {
         // button and shows its check screen on this flag, so a second check
         // cannot start while the reuse lookup is in flight (Codex P2, #233).
         isOptimizing = true
+        let checkStartedAt = ContinuousClock.now
         defer { isOptimizing = false }
         errorMessage = nil
         isConnectionError = false
@@ -459,6 +460,7 @@ final class TailorViewModel {
             }
 
             if errorMessage == nil {
+                trackCheckResult(startedAt: checkStartedAt)
                 repeatCheckCache.record(
                     inputKey: inputKey,
                     identity: identity,
@@ -491,6 +493,20 @@ final class TailorViewModel {
                 track(.resumeUploadFailed(failureStage: "upload", errorCode: "unknown"))
             }
         }
+    }
+
+    /// Reports how long the user waited for this check's result. A cancelled check
+    /// shows nothing and a reused one shows at once, so neither is counted, also
+    /// when a retry reuses an answer that arrived after Cancel.
+    private func trackCheckResult(startedAt: ContinuousClock.Instant) {
+        guard !Task.isCancelled,
+              case .fitCheck = HomeJourneyNextStep.after(
+                optimizationId: optimizationId,
+                reviewId: reviewId,
+                fit: fitPreview
+              ) else { return }
+        let waited = startedAt.duration(to: .now)
+        track(.checkResultReady(durationMs: Int(waited / .milliseconds(1))))
     }
 
     private func runOptimizer(

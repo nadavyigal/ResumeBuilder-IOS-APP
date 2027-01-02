@@ -1,3 +1,12 @@
+# 2027-01-02: Measure how long a check takes
+
+Current Phase: 1.6.4 is live on the App Store since 2026-12-30 (Apple lookup, US and Israel).
+Active Story: New analytics event `check_result_ready` with the wait in milliseconds. PR open, not merged.
+Next Recommended Story: Review #272. After this event ships, read the real wait before adding any time text to the check screen.
+Blockers: No merges before 2027-01-08 (founder).
+Last Validation: scripts/check.sh passes, 793 tests, 11 skipped, 0 failures. Event not yet seen in PostHog.
+Last Updated: 2027-01-02
+
 # 2026-12-31: Resumely 1.6.4 is live
 
 Current Phase: 1.6.4 is live on the App Store since 2026-12-30 (Apple lookup, US and Israel).
