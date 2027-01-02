@@ -1,3 +1,11 @@
+## 2027-01-02: `optimization_completed` is not the end of the wait
+
+A plan said the check takes 45 seconds, from `optimization_started` to `optimization_completed`.
+On the review flow the second event fires after the user reads the result and accepts it, so
+reading time was counted. The last AI call in the same runs came at about 14 seconds (median).
+Rule: before quoting a duration between two events, find the line that fires each one. For the
+check's wait use `check_result_ready.duration_ms`.
+
 ## 1.6.4 · StoreKit test isolation
 
 **Rule:** Match the actor isolation of the app's offer helpers when adding XCTest cases to the separate test target.

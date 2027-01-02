@@ -166,4 +166,14 @@ enum HomeJourneyNextStep: Equatable {
         if let fit, fit.currentScore != nil { return .fitCheck(reviewId: reviewId) }
         return .applyReview(reviewId: reviewId)
     }
+
+    /// The `result` value of `check_result_ready`; nil when the check ended with nothing to show.
+    var analyticsName: String? {
+        switch self {
+        case .diagnosis: return "diagnosis"
+        case .fitCheck: return "fit_check"
+        case .applyReview: return "apply_review"
+        case .stay: return nil
+        }
+    }
 }
