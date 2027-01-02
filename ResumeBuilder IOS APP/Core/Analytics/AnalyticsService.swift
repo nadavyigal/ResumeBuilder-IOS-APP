@@ -148,11 +148,11 @@ enum AnalyticsEvent: Sendable {
     case signInCompleted
     case accountDeleted
     case optimizationStarted(resumeId: String?, jobDescriptionId: String?, hasURL: Bool, hasPaste: Bool)
-    /// A check finished and its result is about to show. `durationMs` runs from the
-    /// start of the check, upload included, and never includes reading time, which
-    /// `optimization_started` to `optimization_completed` does. Not sent when the
-    /// check has no result screen and goes straight on to the apply.
-    case checkResultReady(durationMs: Int, result: String)
+    /// A check finished and its fit result shows now. `durationMs` runs from the
+    /// start of the check, upload included, and ends before the user reads it.
+    /// Not sent for a check that opens anything else: those still load or apply
+    /// something first, so the wait is not over.
+    case checkResultReady(durationMs: Int)
     /// One event name, two different moments — which is why the funnel built on
     /// it was unreadable.
     ///
@@ -361,8 +361,8 @@ enum AnalyticsEvent: Sendable {
                 "job_description_id": jobDescriptionId,
                 "job_source": Self.jobInputSource(hasURL: hasURL, hasPaste: hasPaste),
             ])
-        case .checkResultReady(let durationMs, let result):
-            return ["duration_ms": "\(durationMs)", "result": result]
+        case .checkResultReady(let durationMs):
+            return ["duration_ms": "\(durationMs)"]
         case .optimizationCompleted(let optimizationId, let reviewId, let path):
             return Self.compactProperties([
                 "optimization_id": optimizationId,

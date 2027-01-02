@@ -2,8 +2,8 @@ import XCTest
 @testable import ResumeBuilder_IOS_APP
 
 /// `check_result_ready` says how long the user waited for a check.
-/// `optimization_started` to `optimization_completed` cannot: on the review flow
-/// the second event fires after the user has read the result and accepted it.
+/// `optimization_started` to `optimization_completed` cannot: when a fit result
+/// shows, the second event fires after the user has read it and accepted.
 @MainActor
 final class CheckResultTimingTests: XCTestCase {
 
@@ -59,14 +59,16 @@ final class CheckResultTimingTests: XCTestCase {
 
         let result = try XCTUnwrap(log.results.first)
         XCTAssertEqual(log.results.count, 1)
-        XCTAssertEqual(result["result"], "fit_check")
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(result["duration_ms"].flatMap(Int.init)), 120)
     }
 
-    func testADirectResultIsCountedAsADiagnosis() async {
+    /// The diagnosis screen still has to load its result, so the wait is not over.
+    func testADirectOptimizationIsNotCounted() async {
         let log = TimingLog()
-        await makeModel(response: #"{"success":true,"optimization_id":"opt-1"}"#, log: log).optimize(appState: appState())
-        XCTAssertEqual(log.results.map { $0["result"] }, ["diagnosis"])
+        let model = makeModel(response: #"{"success":true,"optimization_id":"opt-1"}"#, log: log)
+        await model.optimize(appState: appState())
+        XCTAssertEqual(model.optimizationId, "opt-1")
+        XCTAssertTrue(log.results.isEmpty)
     }
 
     /// With no fit to show, the wait goes on through the apply, so the time here would be too short.

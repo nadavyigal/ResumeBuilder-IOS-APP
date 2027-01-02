@@ -500,13 +500,13 @@ final class TailorViewModel {
     /// when a retry reuses an answer that arrived after Cancel.
     private func trackCheckResult(startedAt: ContinuousClock.Instant) {
         guard !Task.isCancelled,
-              let result = HomeJourneyNextStep.after(
+              case .fitCheck = HomeJourneyNextStep.after(
                 optimizationId: optimizationId,
                 reviewId: reviewId,
                 fit: fitPreview
-              ).analyticsName else { return }
+              ) else { return }
         let waited = startedAt.duration(to: .now)
-        track(.checkResultReady(durationMs: Int(waited / .milliseconds(1)), result: result))
+        track(.checkResultReady(durationMs: Int(waited / .milliseconds(1))))
     }
 
     private func runOptimizer(
